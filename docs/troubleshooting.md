@@ -1,0 +1,118 @@
+# Troubleshooting
+
+## Why only N days?
+
+The timeline hint appears while your **data span** is under 90 days. It is not about configuration: `hist init` and Atuin record forward only, so they cannot create the missing past. The message disappears when the oldest event in the database is 90 days before the newest.
+
+Flat history also silently truncates at `SAVEHIST` (zsh) or `HISTFILESIZE` (bash). `hist doctor` prints the exact lines to add; they only affect the future. The only way to get older data back is to import a source that still has it (a backup, another machine, an export).
+
+## Project shows `—`, or the column disappeared
+
+`—` means the working directory was never recorded. Flat history files store commands and timestamps only. The project column is hidden entirely unless more than 80% of sessions have a directory, because a column of `—` is noise.
+
+Fix: install the capture hook (`hist init --write`) or use Atuin. New commands gain cwd, exit code and duration; historical ones cannot.
+
+## Duplicates
+
+Two recorders are active. The usual case is the zsh hook **and** Atuin. `hist doctor` reports:
+
+> capture hook and atuin are both recording — commands will duplicate; keep one
+
+```sh
+hist init --remove       # keep Atuin
+# or uninstall Atuin      # keep the hook
+```
+
+A second case is `atuin import auto`: it backfills Atuin from `.zsh_history`, and those rows arrive in hist alongside the flat rows hist already imported. hist does not currently merge Atuin rows against existing flat rows. If you need the backfill, the overlap will double until a merge ships; otherwise skip it — hist already has the past.
+
+A third case is `hist import --flat` while a hook or Atuin is active. That flag forces a flat merge by design.
+
+## My label disappeared, or a new one replaced it
+
+Labels are **one per command family** (`signature`). `hist label add` with the same signature but a different name is refused unless you pass `--force`. The TUI's label form edits the existing label in place, so it does not need the flag.
+
+If you removed history that a label pointed at, the label remains and is marked `stale`; its template still works.
+
+## Search order looks wrong
+
+Search is **newest-first** by default. Press `ctrl+s` for best-match ordering; the footer shows `newest` or `best match`. Identical commands are collapsed with `×N`; `ctrl+a` shows every occurrence.
+
+## `hist run` refuses
+
+- **`refusing to run without confirmation; pass --yes`** — stdin is not a terminal (piped, cron, CI). Add `--yes`.
+- **`slot "x" has no value and stdin is not a terminal`** — provide `--set x=value` (repeatable).
+- **`no slot "x" in this template`** — the `--set` name does not match any `{slot}`. The error lists the real slots.
+- **`no label named …`** — run `hist run --list`; names are case-insensitive but must otherwise match.
+
+`hist run` does not ask when `--print` is used, since nothing executes.
+
+## Runs don't appear in my history
+
+A command launched by `hist run` or the TUI is a child of `hist`, so the shell hook never sees it. The same is true for Atuin. This is deliberate. If you want the run recorded, copy it with `ctrl+y` and run it in your shell.
+
+## `No history found`
+
+`hist` looked for Atuin, `$HISTFILE`/`~/.zsh_history`, `~/.bash_history`, fish history and McFly, and found nothing readable.
+
+- Check that the file exists and has content.
+- Set `HISTFILE=/path/to/history` if your shell stores it elsewhere.
+- bash history needs timestamps (`HISTTIMEFORMAT='%s'`) to appear on a timeline.
+- `hist doctor` shows what it detected.
+
+## The timeline is bars, not a calendar
+
+Under 56 days of data, a calendar would be almost entirely empty, so hist uses a full-width daily pulse. The calendar appears once the span justifies it.
+
+## The spool is large
+
+`capture.log` rotates at 8 MB (`HIST_CAPTURE_MAX_BYTES` to change). A previous generation (`capture.log.1`) is kept until the next launch to catch writes that were in flight during rotation. `hist capture compact` forces a rotation now. Raw spool text is discarded on rotation; the database keeps the redacted copy.
+
+Deleting `capture.log` while a shell has it open is safe for that shell (appends recreate it), but unread bytes are lost. Use `hist capture compact` instead.
+
+## `hist init` says zsh is the only supported shell
+
+The hook is zsh-only today. On bash or fish, use Atuin; hist imports its cwd, exit codes and durations. `hist init --print` still prints the zsh block if you want it for reference or a dotfiles repo.
+
+## The database is locked or unreadable
+
+hist opens Atuin's database **read-only**, so concurrent Atuin writes are fine. hist's own database uses WAL and is only written by hist processes. If a second hist is importing at the same moment, writes serialize; retry.
+
+## I want to reset everything
+
+```sh
+rm -rf "$HOME/Library/Application Support/hist"   # macOS
+# or: rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/hist"
+hist
+```
+
+This removes events, labels and cursors. It does not touch Atuin's database or your shell history files. Run `hist import` (or just open the TUI) to rebuild from available sources.
+
+## Labels don't sync across machines
+
+Correct: only history is imported, and labels live in the local SQLite file. Atuin syncs commands, not hist's labels. Recreate labels per machine, or copy the `labels` table:
+
+```sh
+sqlite3 old.db "select name, signature, template from labels;" > labels.txt
+```
+
+## Why is a command's success rate missing?
+
+Success rates use **known** exit codes only. Flat history has none; the UI shows `—` (catalog) or "no exit codes recorded" (detail) rather than pretending everything worked. Reviews say `of known` when coverage is partial.
+
+## Colour or animation is wrong
+
+`--no-color` (or `NO_COLOR=1`) switches to glyphs; `--no-anim` disables the reveal. `TERM=dumb` also disables colour.
+
+## Limits
+
+- No Windows shell support.
+- Capture hook: zsh only.
+- Runs launched by hist are not recorded.
+- Labels and pins are local; no sync.
+- Template slot inference is strict: only variants matching the template's literals contribute.
+- No LLM narration yet. It is deliberately last: a session is a bounded object, so it can be added later without touching search or storage.
+- No cloud service, account, telemetry or network call.
+- Search is a linear scan; fine at current sizes, FTS later.
+- The 90-day hint cannot be satisfied by configuration; only by data.
+
+Next: back to **[Getting started](getting-started.md)**.

@@ -946,9 +946,11 @@ func (m *Model) viewDetail() []string {
 	st := m.ix.StatsFor(e.Cmd)
 	lines = append(lines, th.Faint.Render("PATTERN"))
 	pat := fmt.Sprintf("ran %d×", st.N)
-	if st.N > 1 && st.Fails >= 0 {
-		rate := 100 * (st.N - st.Fails) / st.N
-		pat += fmt.Sprintf("  ·  %d%% succeeded", rate)
+	if st.Known > 1 {
+		failPct := (100*st.Fails + st.Known/2) / st.Known
+		pat += fmt.Sprintf("  ·  %d%% success · %d known", 100-failPct, st.Known)
+	} else if st.Known == 0 {
+		pat += "  ·  no exit codes recorded"
 	}
 	pat += "  ·  last " + relTime(st.Last)
 	lines = append(lines, "  "+th.Text.Render(pat))

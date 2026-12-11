@@ -1,0 +1,107 @@
+# Capture: where the data comes from
+
+`hist` is only as good as the data underneath it. This page explains the sources, what each records, and how to keep exactly one recorder.
+
+## What each source knows
+
+| Source | Timestamps | Exit code | cwd | Duration | Notes |
+| --- | --- | --- | --- | --- | --- |
+| Atuin | yes | yes | yes | yes | hostname and session too; optional E2E sync |
+| zsh hook (`hist init`) | yes | yes | yes | yes | zsh only; zero fork |
+| zsh extended history | yes | no | no | partial | `EXTENDED_HISTORY` timestamps |
+| bash | yes* | no | no | no | *only if `HISTTIMEFORMAT` was set |
+| fish | yes | no | no | no | YAML-ish history file |
+| McFly | yes | no | no | no | `commands` table |
+
+## Priority and deduplication
+
+1. **Atuin wins.** If an Atuin database exists, flat files are skipped on every import. Flat commands that Atuin has backfilled would otherwise duplicate.
+2. **The hook wins over flat.** A hook event replaces a flat copy of the same command within ±2 seconds — the hook's copy has cwd, exit and duration.
+3. **Across sources in one import**, events with the same command in the same wall-clock minute are collapsed, but repeats within one source are preserved (people really do run `ls` three times).
+4. Flat files are re-imported when their size or mtime changes (a stat per source otherwise). The fingerprint is stored in `meta`.
+
+## The zsh hook
+
+```sh
+hist init            # preview; no changes
+hist init --write    # backup ~/.zshrc, install
+hist init --print    # print the block, e.g. for dotfiles
+hist init --remove   # remove the block
+```
+
+What it does:
+
+- `preexec` records the command, start time and timestamp.
+- `precmd` records the exit code (captured first, before anything can clobber `$?`), the duration, and the working directory.
+- Writes one line with shell builtins only (`print`), so the prompt does not spawn a process.
+- Skips commands starting with a space (the shell convention for "don't record this"), and skips `hist` itself so the tool does not pollute its own history.
+- Preserves `$?` for the next `precmd` hook, because prompt themes read it.
+- Adds `HISTSIZE=200000`, `SAVEHIST=200000` and `EXTENDED_HISTORY INC_APPEND_HISTORY SHARE_HISTORY` **only if yours are below 200k**. Removing the hook removes these lines too.
+
+`hist init` is idempotent: re-running replaces the block instead of stacking it. The previous rc file is at `~/.zshrc.hist.bak`; `--remove` writes a timestamped backup.
+
+### Spool format
+
+`$DATA_DIR/capture.log`, one line per command:
+
+```
+ts <TAB> duration_ms <TAB> exit <TAB> cwd <TAB> command
+```
+
+Backslash, tab, carriage return and newline are escaped in the two text fields. A line is only consumed once it ends in a newline, so a half-written command is never ingested.
+
+The cursor is a byte offset in SQLite, not in the file's memory. A shell holding the file open cannot lose data.
+
+### Rotation
+
+- The spool rotates at **8 MB** by default (`HIST_CAPTURE_MAX_BYTES` overrides).
+- Rotation happens **only after every byte is in SQLite**.
+- The previous generation is kept as `capture.log.1` until the next launch; bytes written into the renamed inode are drained from the recorded offset, then the file is deleted. This catches a write that was in flight during the rename.
+- `hist capture compact` forces a rotation now (useful to drop raw text immediately).
+- The spool is created `0600` and chmodded `0600` on ingest.
+
+`hist doctor` shows the active spool, the rotation limit, a pending rotated generation, and how many recent commands have exit codes and cwd.
+
+## Atuin
+
+If Atuin is installed, `hist` reads its `history.db` directly (read-only). It records the same context hist's hook does, and more (hostname, session), and can sync across machines with end-to-end encryption.
+
+Imports are **incremental by row id**: the last imported id is stored in `meta`, and each launch reads only `WHERE id > cursor`. If the local Atuin database is replaced or rebuilt (max id below the cursor), hist detects it and re-reads from zero. Flat files are skipped whenever an Atuin database exists, even on launches with no new rows.
+
+### Switching to Atuin
+
+Pick one recorder. Running both duplicates every command; `hist doctor` warns.
+
+```sh
+brew install atuin
+atuin init zsh
+hist init --remove
+# open a new shell
+hist doctor      # source: atuin; hook: off
+hist import
+```
+
+Your existing hist data stays. Atuin starts empty and records from install; hist already has the past.
+
+**Backfilling Atuin with `atuin import auto`** makes Atuin's Ctrl-R cover old history, but those rows arrive in hist as Atuin events and duplicate the flat history hist already has. hist does not currently merge Atuin rows against existing flat rows. If you need this, keep reading in [Troubleshooting](troubleshooting.md#duplicates).
+
+## Flat files only
+
+Without Atuin and without the hook, hist re-imports changed flat files and shows `—` for directories and unknown exit codes. The review says "no directory context" instead of guessing. This is the honest floor, not a failure.
+
+## Bash and fish
+
+- **bash**: timestamps exist only if you set `HISTTIMEFORMAT='%s'`. Without that, bash history has no times and cannot be placed on a timeline.
+- **fish**: timestamps are recorded by default; cwd and exit codes are not.
+- The `hist init` hook currently supports **zsh only**. Bash needs a `DEBUG` trap and fish needs a non-forking clock; both are future work. Atuin covers them today.
+
+## Privacy
+
+- Everything is local: one SQLite file, `0600`, and the spool, `0600`.
+- No telemetry, no network calls, no account.
+- **Redaction happens before insertion**, never at display time. It masks AWS keys, GitHub/OpenAI/Slack tokens, JWTs, Google API keys, private key blocks, credentials in URLs, query-string tokens, environment variables ending in `KEY`/`TOKEN`/`SECRET`/`PASSWORD`, `--password …`, `Authorization: Bearer …`, and `curl -u user:pass`.
+- Scrubbed commands are marked in the detail pane; `hist doctor` counts them.
+- The spool contains raw text until it is ingested and rotated; it is `0600`, never uploaded, and bounded at roughly two generations of 8 MB.
+- Atuin's sync is optional and end-to-end encrypted; hist never syncs anything.
+
+Next: **[Keyboard reference](keyboard.md)**.

@@ -1,0 +1,137 @@
+# Catalog, labels and templates
+
+Search answers "what did I run?" The catalog answers "what can I do here?" Press `c`.
+
+```
+hist · catalog · 43 families · 5 labeled
+
+▌ ★ deploy api                        ×75   94%    ★ deploy api
+  ★ dev stack                         ×84   91%    kubectl rollout restart
+  ★ ship                              ×74   93%
+  ★ ssh host                         ×450   96%    75 runs · 94% success · 2d ago
+  go test                            ×326   95%    usually in ~/Code/vespid
+  ssh                                ×249   93%
+  git add                            ×163   95%    TEMPLATE
+  git commit                         ×163   90%    kubectl rollout restart deploy/api -n prod
+```
+
+## Families
+
+A family is **tool + verb**, derived with no configuration:
+
+- `docker compose up -d` and `docker compose up api` → `docker compose up`
+- `kubectl rollout restart deploy/api` → `kubectl rollout restart`
+- `git commit -m x` → `git commit`
+- `ls -la`, `make build`, `python script.py` → the tool alone, or tool + first argument where that carries meaning
+
+Subcommand groups are understood (`compose`, `rollout`, `remote`, `config`, `volume`, `system`, `s3`, …), so the verb after them is kept.
+
+**Navigation commands are hidden by default** (`cd`, `ls`, `pwd`, `exit`, `echo`, `export`, …). They dominate raw counts and make a catalog useless. `a` shows everything; the header says which mode you are in.
+
+Each row shows the family, how many times it ran, and the **success rate over known exit codes**. `—` means no exit codes were recorded, not 100%.
+
+## Labels
+
+A label is a name and a template attached to one family.
+
+- **One label per family.** Adding a second label for the same signature replaces the first; the CLI refuses unless you pass `--force`.
+- **Names are unique.** Reusing a name for a different family is an error.
+- The template may differ from the signature. That is the point: the family groups the commands, the template is what you actually run.
+
+From the TUI: `l` (or `e`) on a catalog row opens the form. `x` removes a label after confirmation.
+
+From the CLI:
+
+```sh
+hist label list
+hist label add "deploy prod" "docker compose up" "docker compose -f prod.yml up -d"
+hist label add "ssh host" "ssh" "ssh {host}"
+hist label rm "docker compose up"
+```
+
+`hist label add` refuses to silently replace a family's existing label. `--force` replaces it (the form in the TUI edits in place, so it does not need this).
+
+## Template slots
+
+A template can leave parts open:
+
+```
+hist · fill · ssh
+
+  ssh {host}
+
+▌ host   prod-1  ×75   h/l change
+
+  VALUES
+  › prod-1  ×75
+    staging  ×75
+    web01   ×75
+```
+
+### Syntax
+
+- `{name}` is a slot; names may contain letters, digits, `_` and `-`.
+- `${SHELL}` is left alone — that is the shell's business.
+- `{{` escapes a literal brace.
+- Single-quoted braces are literal, so `awk '{print $1}'` is never a template.
+- Duplicate slots are filled everywhere.
+
+### Where the values come from
+
+The template is compiled into a matcher whose literal parts are anchors. It is run against the exact commands in that family:
+
+```
+template: docker run -d --name {name} --restart unless-stopped {image} sleep infinity
+variant:  docker run -d --name rpm-builder --restart unless-stopped almalinux:9 sleep infinity
+values:   name=rpm-builder, image=almalinux:9
+```
+
+Candidates are weighted by how often each variant ran, capped at 8, sorted by use. New values appear as you use them; nothing is configured.
+
+Matching is strict: variants with a different shape do not contribute. A template that does not match anything simply has no candidates, and you can type a value.
+
+### Picker
+
+| Key | Action |
+| --- | --- |
+| `tab` / `j` / `↓` | next slot |
+| `shift+tab` / `k` / `↑` | previous slot |
+| `h` / `l` | previous / next candidate |
+| `e` | type a value (enter commits, esc cancels) |
+| `enter` | run, via the normal confirmation |
+| `ctrl+y` | copy the assembled command |
+| `esc` | cancel |
+
+The preview updates live, including while typing. Free-text values are shell-quoted unless the template already quotes the slot.
+
+## Running
+
+From the TUI, `r` on a catalog row (or a family/session command) shows the command, its directory, and waits for `enter`. Slots open the picker first. Nothing executes from a single keystroke.
+
+From the CLI:
+
+```sh
+hist run "deploy prod"                  # prompts for slots, shows the command, asks
+hist run "deploy prod" --print          # print the assembled command, run nothing
+hist run "ssh host" --set host=web01 --yes
+hist run --list
+```
+
+- Runs in the label's usual directory (the family's most common cwd), or `--cwd dir`.
+- Without a TTY it refuses to prompt or confirm; pass `--set` and `--yes`.
+- The child's exit code becomes `hist`'s exit code.
+- `--print` is the scripting primitive: `$(hist run --print deploy)`.
+
+A run launched by `hist` is **not** recorded back into the database. The capture hook only sees commands typed into a shell, and Atuin only sees its own shell integration. If you want a run to count as history, copy it with `ctrl+y` and run it in your shell.
+
+## Orphan labels
+
+If a labelled family disappears from history (old commands pruned, a machine change), the label still appears with a `stale` marker and can be edited or removed. Its template still works.
+
+## Guardrails
+
+- No auto-execution from a keystroke.
+- No template language: no conditionals, defaults or loops.
+- Not a snippet manager: candidates come from your history, and it is not a place to author arbitrary scripts.
+
+Next: **[Capture](capture.md)**.

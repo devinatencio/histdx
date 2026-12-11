@@ -1,0 +1,170 @@
+# CLI reference
+
+```
+hist [command] [flags]
+```
+
+With no command, `hist` opens the interactive timeline.
+
+## Global flags
+
+| Flag | Effect |
+| --- | --- |
+| `--no-anim` | disable the timeline reveal animation |
+| `--no-color` | disable colour (also `NO_COLOR=1`, `CLICOLOR=0`, `TERM=dumb`) |
+| `--version` | print the version |
+| `-h`, `--help` | usage |
+
+## Commands
+
+### `hist`
+
+Opens the TUI. On an empty database it imports every source it can find first. Otherwise it:
+
+1. re-imports flat files if they changed,
+2. ingests new hook spool bytes,
+3. loads everything into memory.
+
+### `hist init [--write|--print|--remove]`
+
+Installs the zsh capture hook.
+
+| Flag | Effect |
+| --- | --- |
+| *(none)* | preview the exact block and the `SAVEHIST` change |
+| `--write` | back up the rc file, then install (idempotent) |
+| `--print` | print only the zsh block, for dotfiles |
+| `--remove` | remove the block (timestamped backup) |
+
+Honours `$ZDOTDIR` for locating `.zshrc`. Warns if Atuin is already recording.
+
+### `hist import [--flat]`
+
+Imports all sources, reports parsed/kept per source, and ingests the hook spool. `--flat` forces flat files even when a capture hook or Atuin is active.
+
+### `hist doctor`
+
+Full data-quality report:
+
+- database path, size, events, span, active days, per-day average
+- event counts per source
+- scrubbed secret count
+- shell config: `HISTSIZE`, `SAVEHIST`, append behaviour, capacity estimate
+- capture: hook state, spool size and rotation limit, pending rotated file, recorded count, last capture, context coverage
+- findings with exact fixes
+
+### `hist stats`
+
+Plain-text summary: totals, failures, busiest day, top tools with bars, hour-of-day histogram.
+
+### `hist review [--week] [--day YYYY-MM-DD]`
+
+Prints the day or week review. `--date` is an alias for `--day`. `--week` uses the week containing the reference date (today, or `--day`).
+
+### `hist label …`
+
+| Command | Effect |
+| --- | --- |
+| `hist label` / `hist label list` | list names, signatures and templates |
+| `hist label add <name> <signature> <template> [--force]` | create or edit a label |
+| `hist label rm <signature>` | remove the label for a family |
+
+A family can have only one label. `add` refuses to replace a different name unless `--force` is passed. Names are unique.
+
+### `hist run <label> [flags]`
+
+Runs a label after filling its slots.
+
+| Flag | Effect |
+| --- | --- |
+| `--print` | print the assembled command, run nothing |
+| `--yes`, `-y` | skip the confirmation prompt |
+| `--set name=value` | fill a slot (repeatable; `--set=name=value` also works) |
+| `--cwd dir` | run here instead of the label's usual directory |
+| `--list`, `-l` | list labels |
+| `-h`, `--help` | command help |
+
+Behaviour:
+
+- Prompts for missing slots on a TTY, offering observed values; free text is accepted.
+- Shows the label, directory and command, then waits for `y`.
+- Without a TTY, refuses to prompt or confirm; use `--set` and `--yes`.
+- Runs via `$SHELL -lc` in the label's most common directory.
+- Propagates the child's exit code.
+- Does **not** record the run in the database.
+
+### `hist capture compact`
+
+Ingests the hook spool and rotates it immediately (`capture.log` → `capture.log.1`, which is drained and removed on the next run). Useful to discard raw text without waiting for the 8 MB threshold.
+
+### `hist demo`
+
+Opens the TUI over a synthetic year of history, in memory. It never touches the real database and never writes to disk. Includes example labels (including a slotted `ssh {host}`).
+
+### `hist snapshot [flags]`
+
+Renders **one frame** to stdout and exits. This is for screenshots and layout checks, not an interactive mode.
+
+| Flag | Effect |
+| --- | --- |
+| `--w`, `--width N` | terminal width (default 120) |
+| `--h`, `--height N` | terminal height (default 34) |
+| `--demo` | use the synthetic year |
+| `--q`, `--query TEXT` | open search with a query |
+| `--catalog` | open the catalog |
+| `--stream` | open the timeline stream |
+| `--review` | open the review |
+| `--week` | week review (with `--review`) |
+| `--day YYYY-MM-DD` | open a day's sessions |
+| `--family SIG` | open a family's command list |
+| `--open TEXT` | open the detail of the first match |
+| `--label SIG` | open the label form for a family |
+| `--label-from TEXT` | search, then open the label form |
+| `--run SIG` | open the run confirmation for a family |
+| `--slots TEMPLATE` | open the slot picker for a template |
+| `--slot-sig SIG` | family to take slot values from |
+
+Examples:
+
+```sh
+hist snapshot --demo --stream
+hist snapshot --demo --review --week
+hist snapshot --demo --slots 'ssh {host}' --slot-sig ssh
+hist snapshot --catalog --w 100 --h 24
+```
+
+### `hist version`, `hist help`
+
+Print the version or usage.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | success / confirmed run succeeded |
+| 1 | error (bad input, missing label, no TTY for a prompt, import failure) |
+| N | `hist run` propagates the child's exit code |
+
+## Environment
+
+| Variable | Effect |
+| --- | --- |
+| `HIST_DATA_DIR` | override the data directory (DB and spool) |
+| `HISTFILE` | zsh history file path |
+| `BASH_HISTORY` | bash history file path |
+| `ATUIN_DB` | Atuin database path |
+| `MCFLY_HISTORY_DB` | McFly database path |
+| `HIST_CAPTURE_MAX_BYTES` | spool rotation threshold (default 8 MB) |
+| `ZDOTDIR` | where `hist init` looks for `.zshrc` |
+| `SHELL` | shell used by `hist run` and detected by `hist init` |
+| `NO_COLOR`, `CLICOLOR`, `TERM` | colour control |
+
+## Data locations
+
+- macOS: `~/Library/Application Support/hist/`
+- Linux: `${XDG_DATA_HOME:-~/.local/share}/hist/`
+- `HIST_DATA_DIR` overrides both.
+
+Files: `hist.db`, `capture.log`, `capture.log.1`.
+
+Next: **[Use cases](use-cases.md)**.

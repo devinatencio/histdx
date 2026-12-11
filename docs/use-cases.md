@@ -1,0 +1,103 @@
+# Use cases
+
+Eight things `hist` is actually for. The capture column says what the workflow needs to be at its best.
+
+## 1. "What was that command?" — capture: any
+
+You remember a fragment, not the command.
+
+1. `/` and type the fragment (`docker compose`, `geoip`, `pg_dump`).
+2. Results are newest-first, so the version you used most recently is at the top.
+3. `enter` for the full command, cwd, exit code and neighbours.
+4. `y` copies it; `ctrl+l` names the family so next time it is one keystroke.
+
+With only flat history, you still get the command and timestamp; cwd and exit show `—`.
+
+## 2. "I broke something last week" — capture: Atuin or hook
+
+You need the exact sequence around a failure.
+
+1. Search for the thing (`nginx`, `cert`, `migrate`).
+2. Rows with a known failure show `✗`.
+3. Open the one that failed. **Around it** shows the commands immediately before and after — often the fix.
+4. **Pattern** tells you whether this command usually succeeds and where you run it.
+
+Flat history cannot tell you which attempt failed, so this is where a recorder earns its place.
+
+## 3. On-call recall — capture: Atuin or hook
+
+It is 3am and you need the exact `kubectl`/`ssh`/`psql` incantation.
+
+1. `c` opens the catalog; filter `/kubectl`.
+2. Read the family, its success rate and its common directory.
+3. `enter` shows every occurrence, newest first.
+4. `r` runs it after a confirmation in the usual directory; `y` copies it.
+
+## 4. Standup, or a Friday retro — capture: Atuin or hook (better with cwd)
+
+You want to say what you actually did, without reconstructing it.
+
+1. `v` on today, `tab` for the week.
+2. `y` copies:
+
+```
+hist · week of Dec 8
+11h 42m across 19 sessions · 1,204 commands · 4 projects
+vespid  6h 08m ...
+failed 71 (6%) · retried `make build` 4× · longest focus 1h 46m
+```
+
+3. Or from a script: `hist review --week`.
+
+The numbers are derived (wall time, known exits, retries), not estimated.
+
+## 5. Returning to a project after a week — capture: Atuin or hook
+
+"Where was I?"
+
+1. `s` opens the stream; jump to the day you left (`g`/`G`, `j`/`k`).
+2. Open the last session in that project.
+3. Read the commands oldest-first (`o`) to replay the sequence, or newest-first to see the last state.
+4. `v` reviews the day you left.
+
+## 6. Building a runbook — capture: any
+
+Your history already contains the deploy, the dump, the rollout. Name them.
+
+1. `c`, find `docker compose up` / `kubectl rollout restart` / `pg_dump`.
+2. `l` names the family and edits the template:
+   `kubectl rollout restart deploy/{service} -n {namespace}`.
+3. `r` opens the slot picker with the services and namespaces you have actually used.
+4. `hist run "deploy api" --set service=api --set namespace=prod` in a script.
+
+This is the difference between an alias (a fixed string you must maintain) and a recipe (derived from what you actually run).
+
+## 7. Understanding your own habits — capture: any
+
+- `hist stats`: top tools, hour-of-day histogram, busiest day.
+- `v` week review: project time, failure rate, retries, longest focus.
+- Timeline: which weeks were heavy, which days were empty.
+
+No productivity score, no streak guilt — just the shape of the work.
+
+## 8. Auditing what was captured — capture: any
+
+- `hist doctor` shows what sources contributed, how many commands were scrubbed, and whether context is being recorded.
+- Search for a token you may have typed (`export`, `token`, `password`) and confirm the value is `[redacted]` in the detail pane.
+- `hist capture compact` discards raw spool text immediately.
+
+Everything is local; there is nothing to audit on a server.
+
+## What each feature needs
+
+| Feature | Flat files | Hook | Atuin |
+| --- | --- | --- | --- |
+| Calendar / stream / sessions | yes | yes | yes |
+| Project column | no | yes | yes |
+| Exit codes / success rates | no | yes | yes |
+| Retries | no | yes | yes |
+| Weekly review with projects | partial | yes | yes |
+| Slots from observed values | yes | yes | yes |
+| Cross-machine | no | no | yes (Atuin sync) |
+
+Next: **[Architecture](architecture.md)**.

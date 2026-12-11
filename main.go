@@ -76,6 +76,8 @@ func parseFlags(args []string) ([]string, bool) {
 		switch a {
 		case "--no-anim":
 			noAnim = true
+		case "--no-color":
+			os.Setenv("NO_COLOR", "1")
 		case "--version":
 			fmt.Println("hist", version)
 			os.Exit(0)

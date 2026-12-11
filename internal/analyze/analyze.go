@@ -301,6 +301,7 @@ func (ix *Index) search(q string, limit int, byScore bool) []Hit {
 type CmdStats struct {
 	N      int
 	Fails  int
+	Known  int // events with a real exit code
 	Last   time.Time
 	TopCWD string
 }
@@ -314,8 +315,11 @@ func (ix *Index) StatsFor(cmd string) CmdStats {
 			continue
 		}
 		s.N++
-		if e.Exit > 0 {
-			s.Fails++
+		if e.Exit >= 0 {
+			s.Known++
+			if e.Exit > 0 {
+				s.Fails++
+			}
 		}
 		if t := e.Time(); t.After(s.Last) {
 			s.Last = t
