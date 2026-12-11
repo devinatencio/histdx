@@ -22,6 +22,8 @@ type Event struct {
 	Lower string
 	Tool  string
 	Sig   string
+	CWDl  string // lowercased cwd, shared per directory
+	Freq  int    // times this exact command appears
 }
 
 // Count is a named tally.
@@ -63,6 +65,7 @@ type Index struct {
 	sessionsByDay map[string][]*Session
 	projects      *projector
 	projKnown     int // sessions with a known working directory
+	fuzzyCorpus   []string
 }
 
 // Build indexes events (which must be sorted by time).
@@ -73,11 +76,21 @@ func Build(raw []store.Event) *Index {
 		pos:   map[int64]int{},
 	}
 	toolN := map[string]int{}
+	cwdLower := map[string]string{}
 	for i := range raw {
 		e := &Event{Event: raw[i]}
 		e.Lower = strings.ToLower(e.Cmd)
 		e.Tool = ToolOf(e.Cmd)
 		e.Sig = Signature(e.Cmd)
+		if e.CWD != "" {
+			if v, ok := cwdLower[e.CWD]; ok {
+				e.CWDl = v
+			} else {
+				v := strings.ToLower(e.CWD)
+				cwdLower[e.CWD] = v
+				e.CWDl = v
+			}
+		}
 		ix.Events = append(ix.Events, e)
 		ix.pos[e.ID] = i
 
@@ -111,6 +124,9 @@ func Build(raw []store.Event) *Index {
 		ix.Last = ix.Events[n-1].Time()
 	}
 	ix.Tools = topN(toolN, 8)
+	for _, e := range ix.Events {
+		e.Freq = ix.CmdN[e.Cmd]
+	}
 	for _, d := range ix.Days {
 		d.Tools = topN(countTools(d.Events), 5)
 		d.Dirs = topN(countDirs(d.Events), 4)
@@ -221,80 +237,151 @@ func (ix *Index) Search(q string, limit int) []Hit { return ix.search(q, limit, 
 // SearchRanked orders the same matches by match quality instead of time.
 func (ix *Index) SearchRanked(q string, limit int) []Hit { return ix.search(q, limit, true) }
 
+const (
+	fuzzyMinExact  = 8
+	fuzzyMaxCorpus = 200000
+)
+
 func (ix *Index) search(q string, limit int, byScore bool) []Hit {
 	q = strings.ToLower(strings.TrimSpace(q))
-	if q == "" {
+	if q == "" || limit <= 0 {
 		return nil
 	}
 	tokens := strings.Fields(q)
-	now := time.Now()
-	hits := make([]Hit, 0, 64)
-	matched := map[int64]bool{}
+	if len(tokens) == 0 {
+		return nil
+	}
+	matched := make(map[int64]bool, 64)
 
-	for _, e := range ix.Events {
-		hay := e.Lower + "\x00" + strings.ToLower(e.CWD)
-		score := 0
-		ok := true
-		for _, t := range tokens {
-			pos := strings.Index(hay, t)
-			if pos < 0 {
-				ok = false
-				break
-			}
-			score += 120 - min(pos, 100)
-			if pos == 0 || hay[pos-1] == ' ' || hay[pos-1] == '/' || hay[pos-1] == '\x00' ||
-				hay[pos-1] == '=' || hay[pos-1] == '-' || hay[pos-1] == '_' {
-				score += 60
+	if !byScore {
+		// Newest-first needs no sort and no full scan: walk backwards and stop
+		// once the page is full. On a 500k history this is the difference
+		// between reading a few thousand events and all of them.
+		hits := make([]Hit, 0, min(limit, 64))
+		for i := len(ix.Events) - 1; i >= 0 && len(hits) < limit; i-- {
+			e := ix.Events[i]
+			if _, ok := ix.matchEvent(e, tokens, 0); ok {
+				hits = append(hits, Hit{Ev: e})
+				matched[e.ID] = true
 			}
 		}
+		if len(hits) < fuzzyMinExact && len(q) >= 3 {
+			hits = append(hits, ix.fuzzyHits(q, limit, matched)...)
+		}
+		if len(hits) > limit {
+			hits = hits[:limit]
+		}
+		return hits
+	}
+
+	now := time.Now().Unix()
+	hits := make([]Hit, 0, 64)
+	for _, e := range ix.Events {
+		score, ok := ix.matchEvent(e, tokens, now)
 		if !ok {
 			continue
-		}
-		score += int(60 / (1 + now.Sub(e.Time()).Hours()/24/30))
-		score += int(math.Log1p(float64(ix.CmdN[e.Cmd])) * 9)
-		if e.Exit > 0 {
-			score += 5 // failures are what people search for
 		}
 		hits = append(hits, Hit{Ev: e, Score: score})
 		matched[e.ID] = true
 	}
-
 	sort.SliceStable(hits, func(i, j int) bool {
-		if byScore && hits[i].Score != hits[j].Score {
+		if hits[i].Score != hits[j].Score {
 			return hits[i].Score > hits[j].Score
 		}
 		return hits[i].Ev.TS > hits[j].Ev.TS
 	})
+	if len(hits) > limit {
+		hits = hits[:limit]
+	}
+	if len(hits) < fuzzyMinExact && len(q) >= 3 {
+		hits = append(hits, ix.fuzzyHits(q, limit, matched)...)
+		if len(hits) > limit {
+			hits = hits[:limit]
+		}
+	}
+	return hits
+}
 
-	// Fuzzy fallback for skips and abbreviations ("dkr" -> docker). Only used
-	// when exact matching came up short, and always ranked *below* any exact
-	// match: the two scoring scales are not comparable.
-	out := hits
-	if len(tokens) > 0 && len(hits) < 8 && len(q) >= 3 {
-		corpus := make([]string, len(ix.Events))
+// matchEvent checks every token against the command and then the directory.
+// now=0 means "no ranking", used by the newest-first path.
+func (ix *Index) matchEvent(e *Event, tokens []string, now int64) (int, bool) {
+	score := 0
+	for _, t := range tokens {
+		pos := strings.Index(e.Lower, t)
+		if pos >= 0 {
+			score += 120 - min(pos, 100)
+			if pos == 0 || isWordStart(e.Lower[pos-1]) {
+				score += 60
+			}
+			continue
+		}
+		if e.CWDl == "" {
+			return 0, false
+		}
+		pos = strings.Index(e.CWDl, t)
+		if pos < 0 {
+			return 0, false
+		}
+		score += 120 - min(pos, 100)
+		if pos == 0 || isWordStart(e.CWDl[pos-1]) {
+			score += 60
+		}
+	}
+	if now > 0 {
+		ageDays := (now - e.TS) / 86400
+		if ageDays < 0 {
+			ageDays = 0
+		}
+		score += int(60 / (1 + float64(ageDays)/30))
+		score += int(math.Log1p(float64(e.Freq)) * 9)
+		if e.Exit > 0 {
+			score += 5 // failures are what people search for
+		}
+	}
+	return score, true
+}
+
+func isWordStart(b byte) bool {
+	switch b {
+	case ' ', '/', '=', '-', '_', '.', ':':
+		return true
+	}
+	return false
+}
+
+// fuzzyHits is the fallback for skips and abbreviations ("dkr" -> docker). It
+// only runs when exact matching came up short, and its scores are not mixed
+// with exact scores. On very large histories it scans the most recent 200k
+// commands, which keeps typing responsive while covering the useful range.
+func (ix *Index) fuzzyHits(q string, limit int, matched map[int64]bool) []Hit {
+	if len(ix.Events) == 0 || limit <= 0 {
+		return nil
+	}
+	start := 0
+	if len(ix.Events) > fuzzyMaxCorpus {
+		start = len(ix.Events) - fuzzyMaxCorpus
+	}
+	if ix.fuzzyCorpus == nil {
+		ix.fuzzyCorpus = make([]string, len(ix.Events))
 		for i, e := range ix.Events {
-			corpus[i] = e.Lower
+			ix.fuzzyCorpus[i] = e.Lower
 		}
-		var extra []Hit
-		for _, m := range fuzzy.Find(q, corpus) {
-			e := ix.Events[m.Index]
-			if matched[e.ID] {
-				continue
-			}
-			extra = append(extra, Hit{Ev: e, Score: m.Score})
-			matched[e.ID] = true
-			if len(extra) >= limit {
-				break
-			}
+	}
+	corpus := ix.fuzzyCorpus[start:]
+	var extra []Hit
+	for _, m := range fuzzy.Find(q, corpus) {
+		e := ix.Events[start+m.Index]
+		if matched[e.ID] {
+			continue
 		}
-		sort.SliceStable(extra, func(i, j int) bool { return extra[i].Score > extra[j].Score })
-		out = append(out, extra...)
+		extra = append(extra, Hit{Ev: e, Score: m.Score})
+		matched[e.ID] = true
+		if len(extra) >= limit {
+			break
+		}
 	}
-
-	if len(out) > limit {
-		out = out[:limit]
-	}
-	return out
+	sort.SliceStable(extra, func(i, j int) bool { return extra[i].Score > extra[j].Score })
+	return extra
 }
 
 // CmdStats summarizes how often one exact command has been used.

@@ -230,6 +230,12 @@ func (d *DB) IngestHook(events []Event) (int, error) {
 	return n, tx.Commit()
 }
 
+// Checkpoint flushes the write-ahead log into the main database file.
+func (d *DB) Checkpoint() error {
+	_, err := d.sql.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
+	return err
+}
+
 // SourceCount returns how many events came from a source.
 func (d *DB) SourceCount(source string) (int, error) {
 	var n int

@@ -21,7 +21,7 @@ import (
 	"hist/internal/tui"
 )
 
-const version = "0.10.0"
+const version = "0.11.0"
 
 func main() {
 	args, noAnim := parseFlags(os.Args[1:])
@@ -51,6 +51,8 @@ func main() {
 		runLabel(db, args[1:])
 	case "run":
 		runRun(db, args[1:])
+	case "bench":
+		runBench(args[1:])
 	case "capture":
 		runCapture(db, args[1:])
 	case "review":
@@ -114,6 +116,7 @@ usage:
   hist label rm "docker compose up"
   hist run <label>  run a labeled command (--print, --yes, --set k=v, --cwd dir)
   hist capture compact   ingest the spool and start a fresh one
+  hist bench [--events N]  measure a synthetic corpus (never touches your DB)
   hist version
 
 init flags:

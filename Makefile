@@ -29,3 +29,6 @@ snapshot: build
 
 clean:
 	rm -f $(BIN)
+
+bench: build
+	./$(BIN) bench --events 500000

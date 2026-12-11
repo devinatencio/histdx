@@ -109,6 +109,18 @@ Behaviour:
 
 Ingests the hook spool and rotates it immediately (`capture.log` → `capture.log.1`, which is drained and removed on the next run). Useful to discard raw text without waiting for the 8 MB threshold.
 
+### `hist bench [--events N] [--keep]`
+
+Generates a synthetic corpus (default 500,000 commands over several years) in a temporary database and reports timings:
+
+- generation, first insert, database size
+- load and in-memory index build
+- search latency for newest, ranked and fuzzy queries
+- render time for timeline, stream, catalog and review
+- heap per event
+
+It never touches the real database; `--keep` leaves the temp directory for inspection. `--events` changes the size.
+
 ### `hist demo`
 
 Opens the TUI over a synthetic year of history, in memory. It never touches the real database and never writes to disk. Includes example labels (including a slotted `ssh {host}`).

@@ -85,6 +85,12 @@ If the family is already labelled, the form warns that saving replaces its templ
 
 ## Performance
 
-Search scans the in-memory event list per keystroke. At 3k–50k events this is imperceptible; the fuzzy corpus is built lazily and only when needed. A future optimisation is an FTS5 prefilter for very large histories; it is not required yet.
+Measured at 500,000 events with `hist bench`:
+
+- **Newest-first (default): 40µs–0.6ms.** It walks the timeline backwards and stops once the page is full, so it never scans the whole corpus for a common query.
+- **Best-match (`ctrl+s`): 13–37ms.** It scores every match and sorts them. That is the cost of relevance ordering, and why it is a toggle.
+- **Fuzzy fallback: ~33ms.** It only runs when exact matching found fewer than 8 rows, and it scans the most recent 200k commands rather than the whole history, so a typo cannot make typing lag.
+
+Commands, directories and frequencies are precomputed at load time, and a query allocates almost nothing. See [Architecture](architecture.md#performance) for the full table.
 
 Next: **[Sessions and review](sessions.md)**.

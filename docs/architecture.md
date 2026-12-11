@@ -88,17 +88,36 @@ Design rules:
 
 ## Performance
 
-| Operation | Cost |
-| --- | --- |
-| Cold start, 3k events | ~10–30ms |
-| Cold start, 100k events | dominated by SQLite load + index build |
-| Hook ingest | only new spool bytes |
-| Atuin ingest | only rows after the cursor |
-| Flat refresh | a stat per source; re-parse only on change |
-| Search | O(events) per keystroke; no index needed at current sizes |
-| Render | per frame; heatmap/stream are line composition |
+Measured with `hist bench --events 500000` on an Apple M5 Pro (48GB), Go 1.27, macOS. The corpus is synthetic: 500,000 commands across seven calendar years, 4,906 sessions, 1,966 active days, 64 families.
 
-The spool rotates at 8 MB and keeps at most two generations, so raw-disk growth is bounded independently of database growth (~200 bytes per event).
+| Operation | Result |
+| --- | --- |
+| Generate the corpus | 31ms |
+| First insert (500k rows) | 3.3s — 151k rows/s |
+| Database on disk | 108MB (~216 B/event) |
+| Load from SQLite | 236ms |
+| Build the in-memory index | 416ms (0.8µs/event) |
+| Cold start (load + build) | **~0.65s** |
+| Search, newest-first (default) | **40µs–0.6ms** |
+| Search, ranked (`ctrl+s`) | 13–37ms |
+| Fuzzy typo fallback | ~33ms |
+| Render a frame (120×40) | 0.04–0.5ms |
+| Heap after build | 168MB (353 B/event) |
+
+Why the numbers look like this:
+
+- **Newest-first walks backwards and stops when the page is full.** A common query touches a few thousand events, not 500k. It needs no sort.
+- **Ranked scores and sorts every match**, which is why it is 20–40× slower. It is opt-in, and 37ms is the worst case (a very common token like `docker`).
+- **The fuzzy fallback scans only the most recent 200k commands**, so a typo cannot make typing lag on a huge history.
+- **Lowercased commands, lowercased directories (shared per directory) and per-command frequency are precomputed**, so a query allocates almost nothing.
+- **Rendering is line composition**; the heatmap is 53×7 cells and the stream shows a window.
+- The first import is the expensive part (3.3s for 500k rows). It happens once; after that, hook/Atuin ingestion is incremental.
+
+Smaller histories are faster than these numbers, not slower. At 3k events, cold start is tens of milliseconds and every query is sub-millisecond.
+
+The spool rotates at 8 MB and keeps at most two generations, so raw-disk growth is bounded independently of database growth.
+
+`hist bench` uses a temporary database and never touches your data. `make bench` runs the default 500k corpus.
 
 ## Design decisions
 

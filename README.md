@@ -78,13 +78,14 @@ No hook and no Atuin also works: `hist` imports `~/.zsh_history`, `~/.bash_histo
 
 ## Status
 
-`hist` is a working v0.10 with about 10.7k lines of Go and tests for the import pipeline, redaction, sessions, search, labels, slots, and the TUI flows. It is not a history *recorder* in competition with Atuin: it is the lens. Sync, LLM narration and Windows are deliberate non-features for now — see [Limits](docs/troubleshooting.md#limits).
+`hist` is a working v0.11 with about 10.7k lines of Go and tests for the import pipeline, redaction, sessions, search, labels, slots, and the TUI flows. It is not a history *recorder* in competition with Atuin: it is the lens. Sync, LLM narration and Windows are deliberate non-features for now — see [Limits](docs/troubleshooting.md#limits).
 
 ## Development
 
 ```sh
 make test        # go test ./...
 make demo        # synthetic year, real DB untouched
+make bench       # 500k-event benchmark in a temp database
 make snapshot    # render one frame (README art)
 ```
 
