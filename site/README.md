@@ -14,4 +14,7 @@ python3 -m http.server 8080 --directory site
 `.github/workflows/pages.yml` publishes this directory to GitHub Pages on pushes
 to `main` that touch `site/`.
 
+One-time setup: **Settings → Pages → Build and deployment → Source → GitHub Actions**.
+Then run the workflow (or push a site change).
+
 Live URL: <https://devinatencio.github.io/histdx/>
