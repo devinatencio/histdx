@@ -66,6 +66,27 @@ A command launched by `histdx run` or the TUI **is** recorded, as source `histdx
 - bash history without timestamps is imported with an estimated file time; add `HISTTIMEFORMAT='%s'` for exact new commands.
 - `histdx doctor` shows what it detected.
 
+## New commands don't appear yet
+
+If histdx is importing flat `~/.bash_history`, bash does not write the file after every command. `shopt -s histappend` only appends the session when the shell exits. Quitting and reopening histdx does not flush another shell's in-memory history.
+
+Add this to `~/.bashrc` to append each command at the next prompt:
+
+```bash
+shopt -s histappend
+PROMPT_COMMAND="history -a${PROMPT_COMMAND:+; $PROMPT_COMMAND}"
+```
+
+Then a new command is in `~/.bash_history` before the prompt returns, and `histdx` or `histdx import` sees it on its next run. Atuin does not have this delay; the zsh capture hook writes to its spool immediately. The background importer only consumes the file, so it cannot bypass this.
+
+Check with:
+
+```sh
+tail -5 ~/.bash_history
+histdx import
+histdx doctor
+```
+
 ## Bash history has no timestamps
 
 Bash only writes exact timestamps when `HISTTIMEFORMAT` is set **before** the commands run. histdx does not throw the old commands away: it imports them using the history file's modification time, one second apart in file order, and marks those events as **estimated** (shown in the command detail and counted by `histdx doctor`). They are searchable, but their dates are approximate.
