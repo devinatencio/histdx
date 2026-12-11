@@ -128,7 +128,11 @@ func isHistCommand(cmd string) bool {
 	if len(fields) == 0 {
 		return false
 	}
-	return filepath.Base(fields[0]) == "histdx"
+	switch filepath.Base(fields[0]) {
+	case "histdx", "hist":
+		return true
+	}
+	return false
 }
 
 // recentUnique returns the newest distinct commands, preserving order.

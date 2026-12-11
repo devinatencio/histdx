@@ -696,6 +696,7 @@ func (m *Model) viewDay() []string {
 	if len(sessions) == 0 {
 		lines = append(lines, "", "  "+m.th.Dim.Render("no sessions on this day"))
 	} else {
+		lines = append(lines, m.sessionHeader(showProject))
 		m.clampDayScroll()
 		h := m.dayHeight()
 		if !showProject {
@@ -710,7 +711,7 @@ func (m *Model) viewDay() []string {
 		}
 		for i := m.dayScroll; i < end; i++ {
 			lines = append(lines, m.sessionLine(sessions[i], i == m.dayIdx, m.w, showProject))
-			lines = append(lines, m.sessionSub(sessions[i], m.w))
+			lines = append(lines, m.sessionSub(sessions[i], m.w, showProject))
 		}
 		if !showProject {
 			lines = append(lines, "", "  "+m.th.Faint.Render("no directory context — `histdx init` records cwd, exit and duration"))
@@ -730,56 +731,109 @@ func (m *Model) viewDay() []string {
 	return lines
 }
 
+const (
+	sessionTimeW   = 12
+	sessionSpanW   = 7
+	sessionCmdsW   = 5
+	sessionFailW   = 6
+	sessionSubBase = 16 // gutter + time + project gap
+)
+
+func sessionProjectW(width int) int {
+	if width < 90 {
+		return 14
+	}
+	return 20
+}
+
+// sessionHeader names the day columns. Keeping it in the same widths as the
+// rows is what makes the list read as a table instead of loose text.
+func (m *Model) sessionHeader(showProject bool) string {
+	projW := sessionProjectW(m.w)
+	parts := []string{padRight("TIME", sessionTimeW)}
+	if showProject {
+		parts = append(parts, padRight("PROJECT", projW))
+	}
+	parts = append(parts,
+		padRight("SPAN", sessionSpanW),
+		padLeft("CMDS", sessionCmdsW),
+		padLeft("FAILED", sessionFailW),
+	)
+	return "  " + m.th.Faint.Render(strings.Join(parts, "  "))
+}
+
 // sessionLine is the one-line summary of a session in the day list.
 func (m *Model) sessionLine(s *analyze.Session, selected bool, width int, showProject bool) string {
 	rng := s.Start.Format("15:04") + "–" + s.End.Format("15:04")
 	if s.Approx > 0 {
 		rng = "~" + rng
 	}
-	projW := 24
-	if width < 90 {
-		projW = 14
-	}
+	rng = padRight(rng, sessionTimeW)
+
+	projW := sessionProjectW(width)
 	proj := ""
-	if showProject && s.ProjectKey != "" {
-		proj = padRight(clip(s.Project, projW), projW)
-	}
-	right := analyze.HumanWall(s.Span()) + " · " + analyze.Plural(len(s.Events), "command")
-	if s.Fails > 0 {
-		right += fmt.Sprintf(" · %d failed", s.Fails)
-	}
-	if selected {
-		plain := " " + rng
-		if showProject && s.ProjectKey != "" {
-			plain += "  " + proj
+	if showProject {
+		if s.ProjectKey != "" {
+			proj = "▸ " + s.Project
+		} else {
+			proj = "—"
 		}
-		plain += "  " + right
-		return m.th.MarkerMuted.Render("▌") + m.th.RowSel.Render(clip(plain, width-1))
+		proj = padRight(clip(proj, projW), projW)
 	}
+	span := padRight(analyze.HumanWall(s.Span()), sessionSpanW)
+	cmds := padLeft(fmt.Sprintf("%d", len(s.Events)), sessionCmdsW)
+	failed := ""
+	if s.Fails > 0 {
+		failed = padLeft(fmt.Sprintf("%d", s.Fails), sessionFailW)
+	}
+
+	if selected {
+		body := " " + rng
+		if showProject {
+			body += "  " + proj
+		}
+		body += "  " + span + "  " + cmds + "  " + padLeft(failed, sessionFailW)
+		return m.th.MarkerMuted.Render("▌") + m.th.RowSel.Render(clip(body, width-1))
+	}
+
 	line := "  " + m.th.Faint.Render(rng)
-	if showProject && s.ProjectKey != "" {
+	if showProject {
 		line += "  " + m.th.Accent2.Render(proj)
 	}
-	return line + "  " + m.th.Dim.Render(right)
+	line += "  " + m.th.Dim.Render(span) + "  " + m.th.Text.Render(cmds)
+	if failed != "" {
+		line += "  " + m.th.Bad.Render(failed)
+	} else {
+		line += "  " + strings.Repeat(" ", sessionFailW)
+	}
+	return line
 }
 
-// sessionSub is the dim second line: what the session was made of.
-func (m *Model) sessionSub(s *analyze.Session, width int) string {
+// sessionSub is the dim second line: what the session was made of. It is
+// indented under the project column so it reads as part of that session.
+func (m *Model) sessionSub(s *analyze.Session, width int, showProject bool) string {
+	indent := 4
+	if showProject {
+		indent = sessionSubBase
+	}
 	parts := make([]string, 0, 3)
-	for i, t := range s.Tools {
-		if i >= 3 {
+	for _, t := range s.Tools {
+		if isHistCommand(t.Name) {
+			continue
+		}
+		if len(parts) >= 3 {
 			break
 		}
 		parts = append(parts, t.Name)
 	}
 	sub := strings.Join(parts, " · ")
-	if len(s.Retries) > 0 {
+	if len(s.Retries) > 0 && !isHistCommand(s.Retries[0].Sig) {
 		sub += fmt.Sprintf("   retried %s %d×", s.Retries[0].Sig, s.Retries[0].Fails)
 	}
 	if sub == "" {
 		sub = analyze.Plural(len(s.Events), "command")
 	}
-	return "    " + m.th.Faint.Render(clip(sub, width-4))
+	return strings.Repeat(" ", indent) + m.th.Faint.Render(clip(sub, width-indent))
 }
 
 func (m *Model) viewReview() []string {
