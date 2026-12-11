@@ -109,13 +109,14 @@ It reports:
 4. Press `v`. The review for that day; `tab` switches to the week; `y` copies it.
 5. Press `/` and type part of a command. Results are newest-first; `ctrl+l` labels the selected command; `enter` opens it.
 6. Press `c`. The catalog: families like `docker compose up` with success rates. Press `l` on one to name it.
-7. Press `?` anywhere for the keymap.
+7. Press `b` to see saved guides. In a day's session list, `b` saves the selected session as a guide.
+8. Press `?` anywhere for the keymap.
 
 ## Where things live
 
 | Path | Contents |
 | --- | --- |
-| `histdx.db` | events, labels, meta (import cursors, fingerprints) |
+| `histdx.db` | events, labels, guides, meta (import cursors, fingerprints) |
 | `capture.log` | append-only spool from the zsh hook, `0600` |
 | `capture.log.1` | previous spool generation, drained on the next launch |
 

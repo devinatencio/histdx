@@ -66,6 +66,12 @@ func (m *Model) render() []string {
 		lines = m.viewForm()
 	case ModeConfirm:
 		lines = m.viewConfirm()
+	case ModeGuides:
+		lines = m.viewGuides()
+	case ModeGuide:
+		lines = m.viewGuide()
+	case ModeGuideForm:
+		lines = m.viewGuideForm()
 	default:
 		lines = m.viewTimeline()
 	}
@@ -135,6 +141,7 @@ func (m *Model) viewTimeline() []string {
 		key("j/k"), "week",
 		key("/"), "search",
 		key("c"), "catalog",
+		key("b"), "guides",
 		key("enter"), "day",
 		key("s"), "stream",
 		key("v"), "review",
@@ -685,6 +692,7 @@ func (m *Model) viewDay() []string {
 	}
 	lines = append(lines, m.footer(
 		key("enter"), "commands",
+		key("b"), "guide",
 		key("v"), "review",
 		key("j/k"), "move",
 		key("esc"), "back",
@@ -1012,6 +1020,8 @@ func (m *Model) viewHelp() []string {
 		{"/", "search everything"},
 		{"ctrl+l", "label the selected command (search)"},
 		{"c", "catalog: everything you can do"},
+		{"b", "guides (timeline) / save session (day)"},
+		{"y / m", "copy guide script / Markdown"},
 		{"y", "copy day / command"},
 		{"n p", "next / previous command (detail)"},
 		{"r", "run a command (asks first)"},

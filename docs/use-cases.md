@@ -74,6 +74,14 @@ Runs are recorded as source `histdx`, so runbook usage shows up in the timeline,
 
 This is the difference between an alias (a fixed string you must maintain) and a recipe (derived from what you actually run).
 
+When the runbook is a *sequence* rather than one command, save the whole block:
+
+1. Open the day and the session where you installed or deployed it.
+2. Press `b`, name the guide, and add a note.
+3. Later, `histdx guide list`, then `histdx guide show "Install Postgres 17" --script` to get the commands back in order.
+
+A guide keeps the working directory and exit code of each step and can be exported as Markdown. See [Guides](guides.md).
+
 ## 7. Understanding your own habits — capture: any
 
 - `histdx stats`: top tools, hour-of-day histogram, busiest day.
@@ -100,6 +108,7 @@ Everything is local; there is nothing to audit on a server.
 | Retries | no | yes | yes |
 | Weekly review with projects | partial | yes | yes |
 | Slots from observed values | yes | yes | yes |
+| Guides | yes | yes | yes |
 | Cross-machine | no | no | yes (Atuin sync) |
 
 Next: **[Architecture](architecture.md)**.

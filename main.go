@@ -21,7 +21,7 @@ import (
 	"histdx/internal/tui"
 )
 
-const version = "0.17.0"
+const version = "0.18.0"
 
 func main() {
 	args, noAnim := parseFlags(os.Args[1:])
@@ -51,6 +51,8 @@ func main() {
 		runInit(db, args[1:])
 	case "label", "labels":
 		runLabel(db, args[1:])
+	case "guide", "guides":
+		runGuide(db, args[1:])
 	case "run":
 		runRun(db, args[1:])
 	case "pick":
@@ -123,6 +125,8 @@ usage:
   histdx label list   list named command families
   histdx label add "deploy prod" "docker compose up" "docker compose -f prod.yml up -d"
   histdx label rm "docker compose up"
+  histdx guide save --last 20 "Install Postgres"  save a command sequence
+  histdx guide list | show NAME | export NAME -o FILE
   histdx run <label>  run a labeled command (--print, --yes, --set k=v, --cwd dir)
   histdx capture compact   ingest the spool and start a fresh one
   histdx dedupe [--dry-run]  remove flat copies of commands a richer source has
@@ -169,11 +173,13 @@ func runTUI(db *store.DB, noAnim bool) {
 	}
 	notes := doctorNotes(db, ix)
 	opts := tui.Options{
-		Index:  ix,
-		Labels: loadLabels(db),
-		Store:  labelStore{db: db},
-		Doctor: notes,
-		NoAnim: noAnim,
+		Index:         ix,
+		Labels:        loadLabels(db),
+		Store:         labelStore{db: db},
+		Guides:        db,
+		Doctor:        notes,
+		NoAnim:        noAnim,
+		IncludeAgents: showAgents(),
 		RecordRun: func(cmd, cwd string, start time.Time, exit int) error {
 			return runs.Record(db, cmd, cwd, start, exit)
 		},

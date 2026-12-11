@@ -113,6 +113,10 @@ Already recorded? Atuin can delete matching entries with `atuin search --delete 
 
 histdx imports Atuin's AI-agent rows but hides them by default, so the timeline, search and picker stay yours. `histdx --agents` (or `HISTDX_SHOW_AGENTS=1`) includes them; `histdx export` always does. To stop Atuin recording agent commands at all, run `atuin setup --only --no-agent-history`; re-enable with `atuin setup --only --agent-history --agents opencode`.
 
+## How do I save an install guide?
+
+Open the day, select the session, press `b`, name it. Or from the CLI: `histdx guide save --last 25 "Install Postgres"`. Read it later with `histdx guide show "Install Postgres" --script`, or export Markdown with `histdx guide export`. See [Guides](guides.md).
+
 ## The timeline is bars, not a calendar
 
 Under 56 days of data, a calendar would be almost entirely empty, so histdx uses a full-width daily pulse. The calendar appears once the span justifies it.

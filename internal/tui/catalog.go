@@ -25,6 +25,7 @@ type catEntry struct {
 const (
 	confirmRun = iota
 	confirmDelete
+	confirmDeleteGuide
 )
 
 type confirmBox struct {
@@ -517,6 +518,19 @@ func (m *Model) keyConfirm(k string) (tea.Model, tea.Cmd) {
 		if c.kind == confirmRun {
 			return m, m.runCommand(c.cmd, c.dir)
 		}
+		if c.kind == confirmDeleteGuide {
+			if m.guideStore != nil {
+				if err := m.guideStore.DeleteGuide(c.label); err != nil {
+					return m, m.flash("remove failed: " + err.Error())
+				}
+			}
+			m.guide = nil
+			m.refreshGuides()
+			if m.mode == ModeGuide {
+				m.mode = ModeGuides
+			}
+			return m, m.flash("guide removed")
+		}
 		if m.labStore != nil {
 			if err := m.labStore.DeleteLabel(c.sig); err != nil {
 				return m, m.flash("remove failed: " + err.Error())
@@ -866,7 +880,13 @@ func (m *Model) viewConfirm() []string {
 	}
 	th := m.th
 	lines := []string{m.header("confirm"), "", ""}
-	if c.kind == confirmDelete {
+	if c.kind == confirmDeleteGuide {
+		lines = append(lines, "  "+th.Bad.Render("REMOVE GUIDE?"))
+		lines = append(lines, "")
+		lines = append(lines, "    "+th.Text.Render(c.label))
+		lines = append(lines, "")
+		lines = append(lines, "  "+th.Dim.Render("The guide is removed; the commands stay in your history."))
+	} else if c.kind == confirmDelete {
 		lines = append(lines, "  "+th.Bad.Render("REMOVE LABEL?"))
 		lines = append(lines, "")
 		lines = append(lines, "    "+th.Text.Render(c.label))
@@ -884,7 +904,7 @@ func (m *Model) viewConfirm() []string {
 		}
 	}
 	lines = append(lines, "", "")
-	if c.kind == confirmDelete {
+	if c.kind == confirmDelete || c.kind == confirmDeleteGuide {
 		lines = append(lines, "  "+th.Key.Render("[enter]")+th.Dim.Render(" remove    ")+th.Key.Render("[esc]")+th.Dim.Render(" cancel"))
 	} else {
 		lines = append(lines, "  "+th.Key.Render("[enter]")+th.Dim.Render(" run    ")+th.Key.Render("[esc]")+th.Dim.Render(" cancel"))

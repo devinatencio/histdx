@@ -21,32 +21,42 @@ Every reader (TUI, `stats`, `doctor`, `review`, `snapshot`) builds the same in-m
 
 | Package | Responsibility |
 | --- | --- |
-| `internal/store` | SQLite schema, insert/query, labels, meta, hook ingest (flat-duplicate replacement) |
+| `internal/store` | SQLite schema, insert/query, labels, guides, meta, hook ingest (flat-duplicate replacement) |
 | `internal/sources` | zsh/bash/fish/McFly/Atuin parsers, cross-source dedupe, fingerprints, Atuin cursor |
 | `internal/capture` | spool format, escaping, offset ingest, rotation, redaction at ingest |
 | `internal/shellhook` | zsh block generation, install/uninstall, shell + rc detection |
 | `internal/redact` | credential patterns, applied before insertion |
 | `internal/analyze` | index building: days, levels, clusters/families, sessions, reviews, search, template slots |
+| `internal/guide` | guide derivation from events/sessions, Markdown and script rendering |
 | `internal/tui` | Bubble Tea model, screens, keymaps, theme, rendering |
-| `main` | CLI dispatch, import/doctor/init/review/run/snapshot, label persistence adapter |
+| `main` | CLI dispatch, import/doctor/init/review/run/guide/snapshot, label persistence adapter |
 
 ## Schema
 
 ```sql
 events(
   id, ts, cmd, cwd, exit, duration_ms, host, source,
-  redacted, dedupe UNIQUE
+  redacted, agent, dedupe UNIQUE
 )
 labels(
   id, name UNIQUE, signature UNIQUE, template, created_at
+)
+guides(
+  id, name UNIQUE, note, source, start_ts, end_ts,
+  created_at, updated_at
+)
+guide_steps(
+  id, guide_id, pos, cmd, cwd, exit, ts, note, optional
 )
 meta(key PRIMARY KEY, value)
 ```
 
 - `source` is `zsh`, `bash`, `fish`, `atuin`, `mcfly`, `hook` or `histdx` (a command histdx launched). When Atuin is present it is canonical: importing it deletes flat and hook copies within two seconds.
+- `agent = 1` marks a command recorded by an AI coding agent; those rows are stored and exported but hidden from the default index.
 - `exit = -1` means unknown; `duration_ms = -1` means unknown.
 - `dedupe` is a hash of source, timestamp, command, cwd, host.
-- `meta` holds the capture offset, rotated offset, flat fingerprint and Atuin row cursor.
+- `meta` holds the capture offset, rotated offset, flat fingerprint, Atuin row cursor and one-time agent backfill marker.
+- `guide_steps` copies commands rather than referencing event ids, so a guide survives event cleanup.
 
 ## Import pipeline
 
@@ -73,7 +83,7 @@ At 3k events this is sub-millisecond; at 500k it is the known scaling limit. An 
 
 ## TUI
 
-Bubble Tea v2 + Lip Gloss v2. The model is a single struct with explicit screens (`timeline`, `search`, `day`, `stream`, `detail`, `catalog`, `family`, `review`, `slots`, `form`, `confirm`, `help`). Each screen has a key handler and a view function; the renderer composes lines, clips to the terminal, and keeps the footer on the last line.
+Bubble Tea v2 + Lip Gloss v2. The model is a single struct with explicit screens (`timeline`, `search`, `day`, `stream`, `detail`, `catalog`, `family`, `review`, `slots`, `form`, `guides`, `guide`, `guide form`, `confirm`, `help`). Each screen has a key handler and a view function; the renderer composes lines, clips to the terminal, and keeps the footer on the last line.
 
 Design rules:
 
@@ -85,6 +95,8 @@ Design rules:
 ## Export and import
 
 `histdx export` streams a JSONL document: a versioned header, events, labels. Ids and cursors are omitted. `histdx import --file` batches events through the same insert rule (so re-import is idempotent) and merges labels additively, with existing signatures/names winning. Commands are re-scrubbed on import.
+
+Guides are not part of the JSONL document yet; `histdx guide export` writes portable Markdown. The event `agent` flag is preserved by `export`/`import`.
 
 ## Performance
 
@@ -126,7 +138,8 @@ The spool rotates at 8 MB and keeps at most two generations, so raw-disk growth 
 - **Honest absence.** Unknown exit codes are not successes; missing directories are `—`, not guesses; the review says "no directory context" instead of inventing projects.
 - **One recorder.** The hook and Atuin both work, but running both duplicates. histdx imports rather than reimplements Atuin's sync.
 - **No auto-run.** TUI and CLI both confirm before executing; non-interactive use requires `--yes`.
-- **Lens, not pipe.** Sync belongs to Atuin; histdx owns the calendar, sessions, review, catalog and recall surface.
+- **Lens, not pipe.** Sync belongs to Atuin; histdx owns the calendar, sessions, review, catalog, guides and recall surface.
+- **Guides are a view, not a recorder.** A guide copies a slice of already-recorded commands; no second hook, no marker required to start.
 
 ## Tests
 
@@ -136,6 +149,7 @@ The spool rotates at 8 MB and keeps at most two generations, so raw-disk growth 
 - redaction patterns and idempotence
 - capture spool escaping, partial lines, rotation, late writes, permissions
 - sessions (gaps, project switches, retries, midnight overlap)
+- guides (step derivation, self/agent filtering, Markdown/script, store round-trip, TUI form/list)
 - search ordering (newest/ranked/fuzzy-below-exact), clusters, slot parsing/inference/quoting
 - TUI flows: catalog, labels, slots, sessions, stream, review, ordering toggle
 - the real zsh hook, sourced in a real zsh and parsed back

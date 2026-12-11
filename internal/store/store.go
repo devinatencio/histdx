@@ -213,6 +213,31 @@ CREATE TABLE IF NOT EXISTS labels (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_labels_name ON labels(name);
 
+CREATE TABLE IF NOT EXISTS guides (
+  id         INTEGER PRIMARY KEY,
+  name       TEXT    NOT NULL,
+  note       TEXT    NOT NULL DEFAULT '',
+  source     TEXT    NOT NULL DEFAULT '',
+  start_ts   INTEGER NOT NULL DEFAULT 0,
+  end_ts     INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_guides_name ON guides(name COLLATE NOCASE);
+
+CREATE TABLE IF NOT EXISTS guide_steps (
+  id       INTEGER PRIMARY KEY,
+  guide_id INTEGER NOT NULL REFERENCES guides(id) ON DELETE CASCADE,
+  pos      INTEGER NOT NULL,
+  cmd      TEXT    NOT NULL,
+  cwd      TEXT    NOT NULL DEFAULT '',
+  exit     INTEGER NOT NULL DEFAULT -1,
+  ts       INTEGER NOT NULL DEFAULT 0,
+  note     TEXT    NOT NULL DEFAULT '',
+  optional INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_guide_steps ON guide_steps(guide_id, pos);
+
 CREATE TABLE IF NOT EXISTS meta (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL

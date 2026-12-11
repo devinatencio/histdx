@@ -17,7 +17,7 @@ histdx  ·  2,981 commands  ·  20 active days  ·  Nov 21 → Dec 10
    peak 313 · Sun Dec 6
 ```
 
-`histdx` is the layer your shell history is missing: a calendar and a timeline, search that reads like one, work sessions, a weekly review, and a catalog of commands you can name and run. Local-only, deterministic, and fast.
+`histdx` is the layer your shell history is missing: a calendar and a timeline, search that reads like one, work sessions, a weekly review, a catalog of commands you can name and run, and guides that keep a whole install or deploy sequence. Local-only, deterministic, and fast.
 
 ## What you get
 
@@ -28,6 +28,7 @@ histdx  ·  2,981 commands  ·  20 active days  ·  Nov 21 → Dec 10
 | **[Command detail](docs/search.md#detail)** | Exit code, duration, cwd, success rate, usual directory, neighbours, heuristic flag decoder |
 | **[Sessions](docs/sessions.md)** | Work grouped by project + time gap; retries; day and week reviews you can copy |
 | **[Catalog](docs/catalog.md)** | Command families derived from real use, success rates, curated labels, templates, `{slot}` pickers |
+| **[Guides](docs/guides.md)** | Save a session or the last N commands as a named, ordered runbook; read it later or export Markdown |
 | **[Capture](docs/capture.md)** | Zero-fork zsh hook, or import Atuin; cwd, exit code, duration for every new command |
 | **[Backup](docs/commands.md)** | JSONL export of events and labels; idempotent re-import |
 | **[Privacy](docs/capture.md#privacy)** | Local SQLite, `0600`, secrets scrubbed at ingest, no telemetry, no network |
@@ -51,6 +52,13 @@ Atuin also records commands run by AI coding agents. `histdx` imports them but t
 
 No hook and no Atuin also works: `histdx` imports `~/.zsh_history`, `~/.bash_history`, fish and mcfly. It just cannot know the directory or exit code of commands that were never recorded.
 
+Save the install you just did as a guide:
+
+```sh
+histdx guide save --last 25 "Install Postgres 17"
+histdx guide show "Install Postgres 17" --script
+```
+
 ### Renamed from `hist`
 
 The tool was previously called `hist`. The first `histdx` run moves
@@ -69,6 +77,7 @@ capture block is replaced the next time you run `histdx init --write`.
 | `v` | review: day, `tab` for the week, `y` to copy |
 | `/` | search; `ctrl+s` flips newest/best-match |
 | `c` | catalog: everything you can do, with labels |
+| `b` | guides; in a day's session list, `b` saves that session as a guide |
 | `?` | full keymap |
 
 ## Documentation
@@ -80,6 +89,7 @@ capture block is replaced the next time you run `histdx init --write`.
 | [Search and detail](docs/search.md) | ranking, sorting, dedupe, labels from results, the detail pane |
 | [Sessions and review](docs/sessions.md) | how sessions split, projects, retries, day/week review |
 | [Catalog, labels, templates](docs/catalog.md) | families, labels, slots, running recipes |
+| [Guides](docs/guides.md) | saving a session as a runbook, notes, Markdown export |
 | [Capture](docs/capture.md) | hook, Atuin, flat files, spool rotation, privacy |
 | [Keyboard reference](docs/keyboard.md) | every key on every screen |
 | [CLI reference](docs/commands.md) | every command and flag, including `snapshot` |
@@ -89,7 +99,7 @@ capture block is replaced the next time you run `histdx init --write`.
 
 ## Status
 
-`histdx` is a working v0.11 with about 10.7k lines of Go and tests for the import pipeline, redaction, sessions, search, labels, slots, and the TUI flows. It is not a history *recorder* in competition with Atuin: it is the lens. Sync, LLM narration and Windows are deliberate non-features for now — see [Limits](docs/troubleshooting.md#limits).
+`histdx` is a working v0.18 with tests for the import pipeline, redaction, sessions, search, labels, slots, guides, and the TUI flows. It is not a history *recorder* in competition with Atuin: it is the lens. Sync, LLM narration and Windows are deliberate non-features for now — see [Limits](docs/troubleshooting.md#limits).
 
 ## Development
 

@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"histdx/internal/analyze"
+	"histdx/internal/store"
 )
 
 // Mode is the current screen.
@@ -28,6 +29,9 @@ const (
 	ModeReview
 	ModeSlots
 	ModeStream
+	ModeGuides
+	ModeGuide
+	ModeGuideForm
 )
 
 type animMsg struct{}
@@ -63,6 +67,10 @@ type Options struct {
 	Doctor []string
 	NoAnim bool
 	Title  string // wordmark, defaults to "histdx"
+	Guides GuideStore
+	// IncludeAgents lets guides include commands run by AI coding agents. The
+	// timeline index must already include them (--agents).
+	IncludeAgents bool
 
 	// RecordRun persists a command histdx executed, after it finishes.
 	RecordRun func(cmd, cwd string, start time.Time, exit int) error
@@ -126,6 +134,16 @@ type Model struct {
 	reviewWeek bool
 	reviewBack Mode
 
+	guideStore      GuideStore
+	guides          []store.GuideSummary
+	guide           *store.Guide
+	guideIdx        int
+	guideScroll     int
+	guideListIdx    int
+	guideListScroll int
+	guideForm       *guideForm
+	includeAgents   bool
+
 	slotTpl   *analyze.Template
 	slotCmd   string
 	slotSig   string
@@ -153,18 +171,20 @@ type Model struct {
 // New builds the model over an index.
 func New(opts Options) *Model {
 	m := &Model{
-		th:       NewTheme(noColor()),
-		ix:       opts.Index,
-		w:        100,
-		h:        32,
-		now:      time.Now(),
-		frame:    1,
-		noAnim:   opts.NoAnim,
-		doctor:   opts.Doctor,
-		label:    opts.Title,
-		labels:   map[string]Label{},
-		labStore: opts.Store,
-		record:   opts.RecordRun,
+		th:            NewTheme(noColor()),
+		ix:            opts.Index,
+		w:             100,
+		h:             32,
+		now:           time.Now(),
+		frame:         1,
+		noAnim:        opts.NoAnim,
+		doctor:        opts.Doctor,
+		label:         opts.Title,
+		labels:        map[string]Label{},
+		labStore:      opts.Store,
+		record:        opts.RecordRun,
+		guideStore:    opts.Guides,
+		includeAgents: opts.IncludeAgents,
 	}
 	for _, l := range opts.Labels {
 		m.labels[l.Signature] = l
@@ -181,6 +201,7 @@ func New(opts Options) *Model {
 	}
 	m.layoutGrid()
 	m.buildCatalog()
+	m.refreshGuides()
 	return m
 }
 
@@ -294,6 +315,12 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.keyForm(k, msg)
 	case ModeConfirm:
 		return m.keyConfirm(k)
+	case ModeGuides:
+		return m.keyGuides(k)
+	case ModeGuide:
+		return m.keyGuide(k)
+	case ModeGuideForm:
+		return m.keyGuideForm(k, msg)
 	case ModeHelp:
 		if k == "esc" || k == "q" || k == "?" || k == "enter" || k == " " {
 			m.mode = m.from
@@ -321,6 +348,8 @@ func (m *Model) keyTimeline(k string) (tea.Model, tea.Cmd) {
 		m.filtering = false
 		m.buildCatalog()
 		m.clampCat()
+	case "b":
+		m.openGuides()
 	case "left", "h":
 		m.shiftDay(-1)
 	case "right", "l":
@@ -427,6 +456,10 @@ func (m *Model) keyDay(k string) (tea.Model, tea.Cmd) {
 		}
 	case "v":
 		m.openReview(ModeDay, false)
+	case "b":
+		if m.dayIdx >= 0 && m.dayIdx < len(sessions) {
+			m.openGuideForm(sessions[m.dayIdx])
+		}
 	case "?":
 		m.from = ModeDay
 		m.mode = ModeHelp

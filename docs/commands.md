@@ -12,7 +12,7 @@ With no command, `histdx` opens the interactive timeline.
 | --- | --- |
 | `--no-anim` | disable the timeline reveal animation |
 | `--no-color` | disable colour (also `NO_COLOR=1`, `CLICOLOR=0`, `TERM=dumb`) |
-| `--agents` | include commands run by AI coding agents (hidden by default) |
+| `--agents` | include commands run by AI coding agents (hidden by default; also applies to guides) |
 | `--version` | print the version |
 | `-h`, `--help` | usage |
 
@@ -25,6 +25,8 @@ Opens the TUI. On an empty database it imports every source it can find first. O
 1. re-imports flat files if they changed,
 2. ingests new hook spool bytes,
 3. loads everything into memory.
+
+`b` opens saved guides; `b` in a day's session list saves the selected session as a new guide.
 
 ### `histdx init [--write|--print|--remove]`
 
@@ -56,7 +58,7 @@ Imports all sources, reports parsed/kept per source, and ingests the hook spool.
 
 ### `histdx export [-o FILE]`
 
-Writes a streaming JSONL export: a header, one object per event, one per label. Output is `0600` when written to a file, and the command reminds you the file contains your history.
+Writes a streaming JSONL export: a header, one object per event, one per label. Output is `0600` when written to a file, and the command reminds you the file contains your history. Guides are not part of this export yet; use `histdx guide export`.
 
 ```
 {"type":"histdx-export","version":1,"exported_at":"..."}
@@ -94,6 +96,36 @@ Prints the day or week review. `--date` is an alias for `--day`. `--week` uses t
 | `histdx label rm <signature>` | remove the label for a family |
 
 A family can have only one label. `add` refuses to replace a different name unless `--force` is passed. Names are unique.
+
+### `histdx guide …`
+
+Guides are ordered command sequences with a note — install recipes, deploy runbooks, "how I set this up". They are saved retrospectively from history; no new recording starts.
+
+| Command | Effect |
+| --- | --- |
+| `histdx guide save [flags] [name]` | save the latest session (default) or the last N commands |
+| `histdx guide list` | list guides, newest first |
+| `histdx guide show <name> [--md \| --script]` | read a guide; Markdown or commands only |
+| `histdx guide export <name> [-o FILE]` | write Markdown (stdout unless `-o` is given) |
+| `histdx guide rm <name>` | remove a guide |
+
+`save` flags:
+
+| Flag | Effect |
+| --- | --- |
+| `--last N` | take the newest N commands instead of a session |
+| `--session last` | use the most recent session (the default) |
+| `--note TEXT` | add a note to the guide |
+| `--force`, `-f` | replace an existing guide with the same name |
+| `--dry-run` | print the steps; save nothing |
+
+Names are case-insensitive. A guide excludes AI-agent commands and histdx's own invocations by default (`--agents` includes agent commands); failed commands and their exit codes are kept. `--script` is the safe way to reuse one:
+
+```sh
+histdx guide show "Install Postgres 17" --script | pbcopy
+```
+
+Guides are stored in `histdx.db`; they are not yet included in the JSONL export. Use `histdx guide export` for a portable Markdown copy. See **[Guides](guides.md)**.
 
 ### `histdx run <label> [flags]`
 

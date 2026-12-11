@@ -15,6 +15,7 @@
 | `v` | review (day; `tab` in review for week) |
 | `/` | search |
 | `c` | catalog |
+| `b` | guides |
 | `y` | copy the selected day's commands |
 | `?` | help |
 | `q` | quit |
@@ -42,6 +43,7 @@
 | `j` `k` / `↑` `↓` | move between sessions |
 | `g` / `G` | first / last session |
 | `enter` | open the session's commands |
+| `b` | save this session as a guide |
 | `v` | review this day |
 | `esc` / `q` | back to the timeline |
 | `?` | help |
@@ -112,6 +114,38 @@
 | `?` | help |
 
 While filtering: type to narrow, `backspace` edits, `ctrl+u` clears, `enter` opens the selected family, `esc` stops filtering but keeps the filter.
+
+## Guides
+
+| Key | Action |
+| --- | --- |
+| `j` `k` / `↑` `↓` | move |
+| `g` / `G` | first / last |
+| `enter` | open the guide |
+| `d` | remove the guide (asks first) |
+| `esc` / `q` | back to the timeline |
+| `?` | help |
+
+## Guide detail
+
+| Key | Action |
+| --- | --- |
+| `j` `k` / `↑` `↓` | move between steps |
+| `ctrl+d` / `ctrl+u` | page |
+| `g` / `G` | first / last step |
+| `y` | copy the whole guide as a script |
+| `Y` | copy the selected step |
+| `m` | copy the guide as Markdown |
+| `d` | remove the guide (asks first) |
+| `esc` / `q` | back to the guide list |
+
+## Guide form
+
+| Key | Action |
+| --- | --- |
+| `tab` / `shift+tab` / `↓` `↑` | switch field (name / note) |
+| `enter` | save the guide |
+| `esc` | cancel |
 
 ## Label form
 
