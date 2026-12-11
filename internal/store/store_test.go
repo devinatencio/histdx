@@ -177,3 +177,24 @@ func TestAgentEventsAreStoredButHidden(t *testing.T) {
 		t.Fatalf("AgentCount = %d, want 1", n)
 	}
 }
+
+func TestApproxEventsRoundTrip(t *testing.T) {
+	db, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	now := time.Now().Unix()
+	if _, err := db.Insert([]Event{
+		{TS: now, Cmd: "git status", Source: "bash", Approx: true},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	evs, err := db.Load()
+	if err != nil || len(evs) != 1 || !evs[0].Approx {
+		t.Fatalf("Load = %+v, %v", evs, err)
+	}
+	if n, _ := db.ApproxCount(); n != 1 {
+		t.Fatalf("ApproxCount = %d", n)
+	}
+}

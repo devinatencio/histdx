@@ -535,6 +535,9 @@ func runDoctor(db *store.DB) {
 	if ix.Redacted > 0 {
 		fmt.Printf("  %-12s %d commands (tokens, passwords, keys)\n", "scrubbed", ix.Redacted)
 	}
+	if n, _ := db.ApproxCount(); n > 0 {
+		fmt.Printf("  %-12s %d commands (no shell timestamps; file mtime)\n", "estimated", n)
+	}
 
 	z := shellConfig()
 	fmt.Printf("\n%s\n", bold("shell"))
@@ -1147,6 +1150,9 @@ func doctorNotes(db *store.DB, ix *analyze.Index) []string {
 	}
 	if ix.Redacted > 0 {
 		out = append(out, fmt.Sprintf("%d commands had secrets scrubbed at capture", ix.Redacted))
+	}
+	if n, _ := db.ApproxCount(); n > 0 {
+		out = append(out, fmt.Sprintf("%d commands have estimated timestamps — add HISTTIMEFORMAT='%%s' for exact times", n))
 	}
 	return out
 }

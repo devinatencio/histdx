@@ -29,7 +29,7 @@ histdx  ·  2,981 commands  ·  20 active days  ·  Nov 21 → Dec 10
 | **[Sessions](docs/sessions.md)** | Work grouped by project + time gap; retries; day and week reviews you can copy |
 | **[Catalog](docs/catalog.md)** | Command families derived from real use, success rates, curated labels, templates, `{slot}` pickers |
 | **[Guides](docs/guides.md)** | Record a live range or save a session as a named runbook; draft review, notes, Markdown export |
-| **[Capture](docs/capture.md)** | Zero-fork zsh hook, or import Atuin; cwd, exit code, duration for every new command |
+| **[Capture](docs/capture.md)** | Zero-fork zsh hook, or import Atuin; cwd, exit code, duration; untimed shell history imported with estimated time |
 | **[Backup](docs/commands.md)** | JSONL export of events and labels; idempotent re-import |
 | **[Privacy](docs/capture.md#privacy)** | Local SQLite, `0600`, secrets scrubbed at ingest, no telemetry, no network |
 
@@ -79,7 +79,7 @@ Using **Atuin** already? Do not run both recorders. Install Atuin, run `histdx i
 
 Atuin also records commands run by AI coding agents. `histdx` imports them but tags them and hides them from the timeline, search and picker by default; start it with `--agents` (or `HISTDX_SHOW_AGENTS=1`) to include them.
 
-No hook and no Atuin also works: `histdx` imports `~/.zsh_history`, `~/.bash_history`, fish and mcfly. It just cannot know the directory or exit code of commands that were never recorded.
+No hook and no Atuin also works: `histdx` imports `~/.zsh_history`, `~/.bash_history`, fish and mcfly. It just cannot know the directory or exit code of commands that were never recorded. Commands without timestamps are still imported using the history file's mtime and marked estimated; add `HISTTIMEFORMAT='%s'` (bash) or `EXTENDED_HISTORY` (zsh) for exact new times.
 
 Save the install you just did as a guide:
 

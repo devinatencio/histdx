@@ -148,6 +148,11 @@ func ImportAll(db *store.DB, opts Options) ([]Result, int, error) {
 		if err == nil && len(ev) == 0 {
 			r.Notes = "no timestamps — enable EXTENDED_HISTORY"
 		}
+		if err == nil {
+			if a := approxCount(ev); a > 0 {
+				r.Notes = fmt.Sprintf("%d commands had no timestamps — using the file mtime (approx); enable EXTENDED_HISTORY for exact times", a)
+			}
+		}
 		results = append(results, r)
 		flatEvents = append(flatEvents, ev...)
 	}
@@ -156,6 +161,11 @@ func ImportAll(db *store.DB, opts Options) ([]Result, int, error) {
 		r := Result{Name: "bash", Path: p, Read: n, Kept: len(ev), Err: err}
 		if err == nil && len(ev) == 0 && n > 0 {
 			r.Notes = "no timestamps — add HISTTIMEFORMAT='%s' (new commands only)"
+		}
+		if err == nil {
+			if a := approxCount(ev); a > 0 {
+				r.Notes = fmt.Sprintf("%d commands had no timestamps — using the file mtime (approx); add HISTTIMEFORMAT='%%s' for exact times", a)
+			}
 		}
 		results = append(results, r)
 		flatEvents = append(flatEvents, ev...)
@@ -350,6 +360,8 @@ var zshHeader = regexp.MustCompile(`^: (\d+):(\d+);(.*)$`)
 
 // parseZsh handles extended history (": ts:dur;cmd") including multi-line
 // entries, which zsh stores with a trailing backslash and a literal newline.
+// Plain pre-EXTENDED_HISTORY lines are imported with an estimated timestamp
+// from the file mtime, rather than dropped.
 func parseZsh(path string) ([]store.Event, int, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -357,7 +369,15 @@ func parseZsh(path string) ([]store.Event, int, error) {
 	}
 	defer f.Close()
 
+	mtime := time.Now().Unix()
+	if fi, err := f.Stat(); err == nil {
+		if t := fi.ModTime().Unix(); validTS(t) {
+			mtime = t
+		}
+	}
+
 	var out []store.Event
+	var plain []string
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 	read := 0
@@ -394,24 +414,68 @@ func parseZsh(path string) ([]store.Event, int, error) {
 			continue
 		}
 		if cur == nil {
-			continue // pre-timestamp history; useless for a timeline
+			if strings.TrimSpace(line) == "" {
+				continue
+			}
+			read++
+			plain = append(plain, line)
+			continue
 		}
 		buf.WriteString("\n")
 		buf.WriteString(line)
 	}
 	flush()
-	return out, read, sc.Err()
+	if err := sc.Err(); err != nil {
+		return nil, read, err
+	}
+	for i, cmd := range plain {
+		ts := mtime - int64(len(plain)-i)
+		if !validTS(ts) {
+			ts = mtime
+		}
+		if e, ok := mkEvent(ts, cmd, "", -1, -1, "zsh", ""); ok {
+			e.Approx = true
+			out = append(out, e)
+		}
+	}
+	return out, read, nil
+}
+
+func approxCount(events []store.Event) int {
+	n := 0
+	for _, e := range events {
+		if e.Approx {
+			n++
+		}
+	}
+	return n
 }
 
 var bashHeader = regexp.MustCompile(`^#(\d{9,})$`)
 
+// parseBash handles HISTTIMEFORMAT headers ("#1700000000") and falls back to
+// approximate timestamps when the file has none. Without a fallback, a fresh
+// Linux machine with a large ~/.bash_history would import nothing at all.
 func parseBash(path string) ([]store.Event, int, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, 0, err
 	}
 	defer f.Close()
-	var out []store.Event
+
+	mtime := time.Now().Unix()
+	if fi, err := f.Stat(); err == nil {
+		if t := fi.ModTime().Unix(); validTS(t) {
+			mtime = t
+		}
+	}
+
+	type rawCmd struct {
+		ts     int64
+		cmd    string
+		approx bool
+	}
+	var raw []rawCmd
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 	read := 0
@@ -427,13 +491,38 @@ func parseBash(path string) ([]store.Event, int, error) {
 		}
 		read++
 		if ts == 0 {
-			continue
+			raw = append(raw, rawCmd{cmd: line, approx: true})
+		} else {
+			raw = append(raw, rawCmd{ts: ts, cmd: line})
 		}
-		if e, ok := mkEvent(ts, line, "", -1, -1, "bash", ""); ok {
+	}
+	if err := sc.Err(); err != nil {
+		return nil, read, err
+	}
+
+	totalApprox := 0
+	for _, r := range raw {
+		if r.approx {
+			totalApprox++
+		}
+	}
+	var out []store.Event
+	approxSeen := 0
+	for _, r := range raw {
+		t := r.ts
+		if r.approx {
+			approxSeen++
+			t = mtime - int64(totalApprox-approxSeen+1)
+			if !validTS(t) {
+				t = mtime
+			}
+		}
+		if e, ok := mkEvent(t, r.cmd, "", -1, -1, "bash", ""); ok {
+			e.Approx = r.approx
 			out = append(out, e)
 		}
 	}
-	return out, read, sc.Err()
+	return out, read, nil
 }
 
 // parseFish reads fish's YAML-ish history: "- cmd: <escaped>\n  when: <unix>".

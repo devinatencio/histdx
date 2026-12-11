@@ -44,7 +44,7 @@ On an empty database `histdx` looks for, in order:
 
 - Atuin's `history.db` (richest: cwd, exit, duration)
 - `~/.zsh_history` (or `$HISTFILE`)
-- `~/.bash_history` (usable only if `HISTTIMEFORMAT` was set when the commands ran; see [Bash](troubleshooting.md#bash-imported-nothing))
+- `~/.bash_history` (commands without `HISTTIMEFORMAT` timestamps are imported with an estimated file time; see [Bash](troubleshooting.md#bash-history-has-no-timestamps))
 - fish's `history` file
 - McFly's `history.db`
 

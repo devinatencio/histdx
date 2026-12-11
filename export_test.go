@@ -148,3 +148,32 @@ func TestExportPreservesAgentFlag(t *testing.T) {
 		t.Fatalf("agent event appears in LoadUser: %+v", user)
 	}
 }
+
+func TestExportPreservesApproxFlag(t *testing.T) {
+	src, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	if _, err := src.Insert([]store.Event{{
+		TS: 1795304618, Cmd: "git status", Source: "bash", Approx: true,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if _, err := exportTo(src, &buf); err != nil {
+		t.Fatal(err)
+	}
+	dst, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dst.Close()
+	if _, _, err := importFrom(dst, bytes.NewReader(buf.Bytes())); err != nil {
+		t.Fatal(err)
+	}
+	evs, _ := dst.Load()
+	if len(evs) != 1 || !evs[0].Approx {
+		t.Fatalf("approx flag lost: %+v", evs)
+	}
+}

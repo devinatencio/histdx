@@ -8,8 +8,8 @@
 | --- | --- | --- | --- | --- | --- |
 | Atuin | yes | yes | yes | yes | hostname and session too; optional E2E sync |
 | zsh hook (`histdx init`) | yes | yes | yes | yes | zsh only; zero fork |
-| zsh extended history | yes | no | no | partial | `EXTENDED_HISTORY` timestamps |
-| bash | yes* | no | no | no | *only if `HISTTIMEFORMAT` was set |
+| zsh extended history | yes | no | no | partial | `EXTENDED_HISTORY` timestamps; plain lines use an estimated file time |
+| bash | yes* | no | no | no | *exact only with `HISTTIMEFORMAT`; otherwise estimated from the file mtime |
 | fish | yes | no | no | no | YAML-ish history file |
 | McFly | yes | no | no | no | `commands` table |
 | `histdx run` / TUI run | yes | yes | yes | yes | commands histdx itself launched |
@@ -107,7 +107,8 @@ Without Atuin and without the hook, histdx re-imports changed flat files and sho
 
 ## Bash and fish
 
-- **bash**: timestamps exist only if `HISTTIMEFORMAT='%s'` was set **before** the commands ran. Without it, import reports `N parsed, 0 kept` and says why; those lines cannot be placed on a timeline. Capture (cwd, exit code, duration) comes from Atuin. `histdx doctor` reads `.bashrc`, `.bash_profile` and `.profile` for `HISTSIZE`, `HISTFILESIZE`, `shopt -s histappend` and `HISTTIMEFORMAT`, and prints the exact fixes.
+- **bash**: exact timestamps exist only if `HISTTIMEFORMAT='%s'` was set **before** the commands ran. Without it, histdx still imports the commands using the history file's mtime as an estimated time (spread one second apart in file order) and marks them as estimated; add `HISTTIMEFORMAT='%s'` for exact new commands. Capture (cwd, exit code, duration) comes from Atuin. `histdx doctor` reads `.bashrc`, `.bash_profile` and `.profile` for `HISTSIZE`, `HISTFILESIZE`, `shopt -s histappend` and `HISTTIMEFORMAT`, and prints the exact fixes.
+- **zsh without `EXTENDED_HISTORY`**: plain history lines are imported the same way, with an estimated file time; `EXTENDED_HISTORY` gives exact times.
 - **fish**: timestamps are recorded by default; cwd and exit codes are not. Use Atuin for context.
 - The `histdx init` hook currently supports **zsh only**. Bash needs a `DEBUG` trap and fish needs a non-forking clock; both are future work. Atuin covers them today.
 

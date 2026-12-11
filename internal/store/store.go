@@ -26,6 +26,7 @@ type Event struct {
 	Source     string
 	Redacted   bool
 	Agent      bool // recorded by an AI coding agent, not the user
+	Approx     bool // timestamp estimated (no timestamp in the source history)
 }
 
 // Time returns the event time in local time.
@@ -182,6 +183,10 @@ func Open(path string) (*DB, error) {
 		h.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
+	if err := ensureColumn(h, "events", "approx", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+		h.Close()
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
 	if path != ":memory:" {
 		_ = os.Chmod(path, 0o600)
 	}
@@ -199,6 +204,7 @@ const schema = `CREATE TABLE IF NOT EXISTS events (
   source      TEXT    NOT NULL DEFAULT '',
   redacted    INTEGER NOT NULL DEFAULT 0,
   agent       INTEGER NOT NULL DEFAULT 0,
+  approx      INTEGER NOT NULL DEFAULT 0,
   dedupe      TEXT    NOT NULL UNIQUE
 );
 CREATE INDEX IF NOT EXISTS idx_events_ts ON events(ts);
@@ -515,8 +521,8 @@ func (d *DB) Insert(events []Event) (int, error) {
 	}
 	defer tx.Rollback()
 	stmt, err := tx.Prepare(`INSERT OR IGNORE INTO events
-		(ts, cmd, cwd, exit, duration_ms, host, source, redacted, agent, dedupe)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+		(ts, cmd, cwd, exit, duration_ms, host, source, redacted, agent, approx, dedupe)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 	if err != nil {
 		return 0, err
 	}
@@ -524,7 +530,7 @@ func (d *DB) Insert(events []Event) (int, error) {
 	n := 0
 	for _, e := range events {
 		key := dedupeKey(e)
-		res, err := stmt.Exec(e.TS, e.Cmd, e.CWD, e.Exit, e.DurationMS, e.Host, e.Source, boolInt(e.Redacted), boolInt(e.Agent), key)
+		res, err := stmt.Exec(e.TS, e.Cmd, e.CWD, e.Exit, e.DurationMS, e.Host, e.Source, boolInt(e.Redacted), boolInt(e.Agent), boolInt(e.Approx), key)
 		if err != nil {
 			return n, err
 		}
@@ -556,7 +562,7 @@ func (d *DB) Load() ([]Event, error) { return d.load(true) }
 func (d *DB) LoadUser() ([]Event, error) { return d.load(false) }
 
 func (d *DB) load(includeAgents bool) ([]Event, error) {
-	q := `SELECT id, ts, cmd, cwd, exit, duration_ms, host, source, redacted, agent
+	q := `SELECT id, ts, cmd, cwd, exit, duration_ms, host, source, redacted, agent, approx
 		FROM events`
 	if !includeAgents {
 		q += ` WHERE agent = 0`
@@ -570,15 +576,23 @@ func (d *DB) load(includeAgents bool) ([]Event, error) {
 	var out []Event
 	for rows.Next() {
 		var e Event
-		var red, agent int
-		if err := rows.Scan(&e.ID, &e.TS, &e.Cmd, &e.CWD, &e.Exit, &e.DurationMS, &e.Host, &e.Source, &red, &agent); err != nil {
+		var red, agent, approx int
+		if err := rows.Scan(&e.ID, &e.TS, &e.Cmd, &e.CWD, &e.Exit, &e.DurationMS, &e.Host, &e.Source, &red, &agent, &approx); err != nil {
 			return nil, err
 		}
 		e.Redacted = red == 1
 		e.Agent = agent == 1
+		e.Approx = approx == 1
 		out = append(out, e)
 	}
 	return out, rows.Err()
+}
+
+// ApproxCount returns how many events have estimated timestamps.
+func (d *DB) ApproxCount() (int, error) {
+	var n int
+	err := d.sql.QueryRow(`SELECT COUNT(*) FROM events WHERE approx = 1`).Scan(&n)
+	return n, err
 }
 
 // AgentCount returns how many stored events were recorded by AI agents.

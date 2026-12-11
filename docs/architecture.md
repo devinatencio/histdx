@@ -36,7 +36,7 @@ Every reader (TUI, `stats`, `doctor`, `review`, `snapshot`) builds the same in-m
 ```sql
 events(
   id, ts, cmd, cwd, exit, duration_ms, host, source,
-  redacted, agent, dedupe UNIQUE
+  redacted, agent, approx, dedupe UNIQUE
 )
 labels(
   id, name UNIQUE, signature UNIQUE, template, created_at
@@ -59,6 +59,7 @@ meta(key PRIMARY KEY, value)
 
 - `source` is `zsh`, `bash`, `fish`, `atuin`, `mcfly`, `hook` or `histdx` (a command histdx launched). When Atuin is present it is canonical: importing it deletes flat and hook copies within two seconds.
 - `agent = 1` marks a command recorded by an AI coding agent; those rows are stored and exported but hidden from the default index.
+- `approx = 1` marks a timestamp estimated from the history file mtime (bash without `HISTTIMEFORMAT`, zsh without `EXTENDED_HISTORY`). The command is real; only its time is a guess.
 - `exit = -1` means unknown; `duration_ms = -1` means unknown.
 - `dedupe` is a hash of source, timestamp, command, cwd, host.
 - `meta` holds the capture offset, rotated offset, flat fingerprint, Atuin row cursor and one-time agent backfill marker.
@@ -152,7 +153,7 @@ The spool rotates at 8 MB and keeps at most two generations, so raw-disk growth 
 
 `go test ./...` covers:
 
-- import formats (zsh multi-line, timestamps, Atuin ns, cursor, reset)
+- import formats (zsh multi-line, timestamps, Atuin ns, cursor, reset, untimed bash/zsh fallback)
 - redaction patterns and idempotence
 - capture spool escaping, partial lines, rotation, late writes, permissions
 - sessions (gaps, project switches, retries, midnight overlap)

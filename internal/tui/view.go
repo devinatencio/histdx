@@ -934,6 +934,9 @@ func (m *Model) viewDetail() []string {
 	if e.Redacted {
 		lines = append(lines, "  "+th.Warn.Render("secrets scrubbed at capture time"))
 	}
+	if e.Approx {
+		lines = append(lines, "  "+th.Warn.Render("timestamp estimated from the history file — no shell timestamp was recorded"))
+	}
 	lines = append(lines, "")
 
 	lines = append(lines, th.Faint.Render("WHAT IT DOES")+th.Faint.Render("  (heuristic — check the man page)"))

@@ -63,12 +63,14 @@ A command launched by `histdx run` or the TUI **is** recorded, as source `histdx
 
 - Check that the file exists and has content.
 - Set `HISTFILE=/path/to/history` if your shell stores it elsewhere.
-- bash history needs timestamps (`HISTTIMEFORMAT='%s'`) to appear on a timeline.
+- bash history without timestamps is imported with an estimated file time; add `HISTTIMEFORMAT='%s'` for exact new commands.
 - `histdx doctor` shows what it detected.
 
-## Bash imported nothing
+## Bash history has no timestamps
 
-`histdx import` reports `bash  N parsed  0 kept` with a note. Bash only writes timestamps when `HISTTIMEFORMAT` is set **before** the commands run:
+Bash only writes exact timestamps when `HISTTIMEFORMAT` is set **before** the commands run. histdx does not throw the old commands away: it imports them using the history file's modification time, one second apart in file order, and marks those events as **estimated** (shown in the command detail and counted by `histdx doctor`). They are searchable, but their dates are approximate.
+
+Set this for exact new commands:
 
 ```bash
 # ~/.bashrc

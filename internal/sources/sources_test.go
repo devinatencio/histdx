@@ -43,19 +43,32 @@ func TestParseZsh(t *testing.T) {
 	}
 }
 
-func TestParseZshSkipsUntimed(t *testing.T) {
+func TestParseZshImportsUntimed(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "history")
 	body := "brew install starship\ngit status\n: 1795304618:0;ls\n"
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	evs, _, err := parseZsh(path)
+	mtime := time.Now().Add(-time.Hour).Unix()
+	if err := os.Chtimes(path, time.Unix(mtime, 0), time.Unix(mtime, 0)); err != nil {
+		t.Fatal(err)
+	}
+	evs, read, err := parseZsh(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(evs) != 1 || evs[0].Cmd != "ls" {
-		t.Fatalf("got %+v, want only the timed entry", evs)
+	if read != 3 || len(evs) != 3 {
+		t.Fatalf("read=%d kept=%d, want 3/3", read, len(evs))
+	}
+	if evs[0].Cmd != "ls" || evs[0].Approx {
+		t.Fatalf("timed event = %+v", evs[0])
+	}
+	if !evs[1].Approx || !evs[2].Approx {
+		t.Fatalf("untimed events = %+v", evs[1:])
+	}
+	if evs[1].TS != mtime-2 || evs[2].TS != mtime-1 {
+		t.Fatalf("approx times = %d,%d want %d,%d", evs[1].TS, evs[2].TS, mtime-2, mtime-1)
 	}
 }
 
@@ -215,11 +228,15 @@ func TestAtuinIncrementalImport(t *testing.T) {
 	}
 }
 
-func TestParseBashCountsUntimedLines(t *testing.T) {
+func TestParseBashImportsUntimedLines(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "bash_history")
 	body := "git status\nls -la\n\n#1795304618\ndocker ps\n"
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mtime := time.Now().Add(-time.Hour).Unix()
+	if err := os.Chtimes(path, time.Unix(mtime, 0), time.Unix(mtime, 0)); err != nil {
 		t.Fatal(err)
 	}
 	evs, read, err := parseBash(path)
@@ -229,8 +246,20 @@ func TestParseBashCountsUntimedLines(t *testing.T) {
 	if read != 3 {
 		t.Fatalf("read = %d, want 3 command lines", read)
 	}
-	if len(evs) != 1 || evs[0].Cmd != "docker ps" {
-		t.Fatalf("kept = %+v, want only the timed command", evs)
+	if len(evs) != 3 {
+		t.Fatalf("kept = %+v, want all three commands", evs)
+	}
+	if !evs[0].Approx || !evs[1].Approx {
+		t.Fatalf("untimed lines not marked approximate: %+v", evs)
+	}
+	if evs[2].Approx || evs[2].Cmd != "docker ps" {
+		t.Fatalf("timed line = %+v", evs[2])
+	}
+	if evs[0].TS != mtime-2 || evs[1].TS != mtime-1 {
+		t.Fatalf("approx times = %d,%d want %d,%d", evs[0].TS, evs[1].TS, mtime-2, mtime-1)
+	}
+	if evs[0].Source != "bash" {
+		t.Fatalf("source = %q", evs[0].Source)
 	}
 }
 
