@@ -25,6 +25,7 @@ const (
 	ModeFamily
 	ModeForm
 	ModeConfirm
+	ModeReview
 )
 
 type animMsg struct{}
@@ -87,9 +88,12 @@ type Model struct {
 	listScroll int
 
 	day          *analyze.Day
+	dayIdx       int
+	dayScroll    int
 	detail       *analyze.Event
 	detailFrom   Mode
 	detailScroll int
+	listBack     Mode
 
 	// catalog
 	labels    map[string]Label
@@ -104,6 +108,10 @@ type Model struct {
 	confirm   *confirmBox
 	fam       []*analyze.Event
 	famTitle  string
+
+	review     *analyze.Review
+	reviewWeek bool
+	reviewBack Mode
 
 	doctor []string
 	label  string
@@ -230,6 +238,8 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.keyDay(k)
 	case ModeDetail:
 		return m.keyDetail(k)
+	case ModeReview:
+		return m.keyReview(k)
 	case ModeCatalog:
 		return m.keyCatalog(k, msg)
 	case ModeFamily:
@@ -282,9 +292,11 @@ func (m *Model) keyTimeline(k string) (tea.Model, tea.Cmd) {
 	case "enter":
 		if d := m.ix.Day(m.sel); d != nil {
 			m.day = d
-			m.listIdx, m.listScroll = 0, 0
+			m.dayIdx, m.dayScroll = 0, 0
 			m.mode = ModeDay
 		}
+	case "v":
+		m.openReview(ModeTimeline, false)
 	case "y":
 		if d := m.ix.Day(m.sel); d != nil {
 			return m.copy(dayClipboard(d))
@@ -339,30 +351,123 @@ func (m *Model) keySearch(k string, msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) keyDay(k string) (tea.Model, tea.Cmd) {
+	sessions := m.daySessions()
 	switch k {
 	case "esc", "q":
 		m.mode = ModeTimeline
 	case "up", "k":
-		m.moveCursor(-1)
+		m.moveDay(-1)
 	case "down", "j":
-		m.moveCursor(1)
+		m.moveDay(1)
 	case "g":
-		m.listIdx = 0
-		m.clampScroll()
+		m.dayIdx, m.dayScroll = 0, 0
 	case "G":
-		m.listIdx = len(m.dayEvents()) - 1
-		m.clampScroll()
+		m.dayIdx = len(sessions) - 1
+		m.clampDayScroll()
 	case "enter":
-		if ev := m.currentEvent(); ev != nil {
-			m.openDetail(ev, ModeDay)
+		if m.dayIdx >= 0 && m.dayIdx < len(sessions) {
+			s := sessions[m.dayIdx]
+			m.fam = s.Events
+			m.famTitle = s.Title()
+			m.listBack = ModeDay
+			m.listIdx, m.listScroll = 0, 0
+			m.mode = ModeFamily
 		}
+	case "v":
+		m.openReview(ModeDay, false)
+	case "?":
+		m.from = ModeDay
+		m.mode = ModeHelp
+	}
+	return m, nil
+}
+
+func (m *Model) daySessions() []*analyze.Session {
+	return m.ix.SessionsOn(m.sel)
+}
+
+func (m *Model) dayHeight() int {
+	h := (m.h - 5) / 2
+	if h < 1 {
+		h = 1
+	}
+	return h
+}
+
+func (m *Model) moveDay(d int) {
+	n := len(m.daySessions())
+	if n == 0 {
+		return
+	}
+	m.dayIdx += d
+	if m.dayIdx < 0 {
+		m.dayIdx = 0
+	}
+	if m.dayIdx >= n {
+		m.dayIdx = n - 1
+	}
+	m.clampDayScroll()
+}
+
+func (m *Model) clampDayScroll() {
+	n := len(m.daySessions())
+	if n == 0 {
+		m.dayIdx, m.dayScroll = 0, 0
+		return
+	}
+	if m.dayIdx >= n {
+		m.dayIdx = n - 1
+	}
+	h := m.dayHeight()
+	if m.dayIdx < m.dayScroll {
+		m.dayScroll = m.dayIdx
+	}
+	if m.dayIdx >= m.dayScroll+h {
+		m.dayScroll = m.dayIdx - h + 1
+	}
+	if m.dayScroll < 0 {
+		m.dayScroll = 0
+	}
+}
+
+func (m *Model) openReview(from Mode, week bool) {
+	m.reviewBack = from
+	m.reviewWeek = week
+	m.refreshReview()
+	m.mode = ModeReview
+}
+
+func (m *Model) refreshReview() {
+	if m.reviewWeek {
+		m.review = m.ix.ReviewWeek(m.sel)
+	} else {
+		m.review = m.ix.ReviewDay(m.sel)
+	}
+}
+
+func (m *Model) keyReview(k string) (tea.Model, tea.Cmd) {
+	step := 1
+	if m.reviewWeek {
+		step = 7
+	}
+	switch k {
+	case "esc", "q":
+		m.mode = m.reviewBack
+	case "tab", "w":
+		m.reviewWeek = !m.reviewWeek
+		m.refreshReview()
+	case "h", "left":
+		m.sel = m.clampDay(m.sel.AddDate(0, 0, -step))
+		m.refreshReview()
+	case "l", "right":
+		m.sel = m.clampDay(m.sel.AddDate(0, 0, step))
+		m.refreshReview()
+	case "t":
+		m.sel = m.clampDay(m.today())
+		m.refreshReview()
 	case "y":
-		if ev := m.currentEvent(); ev != nil {
-			return m.copy(ev.Cmd)
-		}
-	case "l":
-		if ev := m.currentEvent(); ev != nil {
-			m.openFormFor(ev, ModeDay)
+		if m.review != nil {
+			return m.copy(m.review.Text())
 		}
 	}
 	return m, nil

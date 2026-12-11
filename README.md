@@ -103,6 +103,42 @@ capture
   context      exit 100% · cwd 100% of last 200
 ```
 
+## Sessions and the week in review
+
+With a working directory on every command, history stops being a list and becomes a sequence of work sessions: same project, no long gap. `enter` on a day shows them:
+
+```
+hist · day · Thu Dec 10, 2026 · 3 sessions · 2h 41m · 214 commands
+──────────────────────────────────────────────────────────────────
+▌ 09:19–10:12  vespid              53m · 41 commands · 2 failed
+    docker · make · go test
+  13:18–14:05  lsdx                47m · 38 commands
+    git · rg · mdbook
+```
+
+`v` opens the review — day by default, `tab` for the week:
+
+```
+hist · week of Dec 8
+11h 42m across 19 sessions · 1,204 commands · 4 projects
+
+PROJECTS
+vespid     6h 08m  ██████████████████
+lsdx       2h 41m  ████████
+portdx     1h 37m  █████
+
+failed 71 (6%) · retried `make build` 4× · longest focus 1h 46m
+```
+
+`y` copies it as plain text for standup; `hist review --week` prints the same from a script.
+
+Three rules keep it honest:
+
+- A 20-minute gap starts a new session; switching projects starts one only after a 5-minute pause, because quick directory hops are usually one task.
+- A project is the nearest `.git` above the recorded cwd. No repo registry, no config.
+- Time is wall clock. Failure rates count only commands with a known exit code, and say `of known` when partial. Flat history files have no cwd, so the review says **no directory context** rather than guessing.
+
+
 ## Use
 
 ```sh
@@ -130,7 +166,9 @@ hist label rm "docker compose up"
 | `↑` `↓` / `j` `k` | move one week |
 | `g` / `G` | first / last day |
 | `t` | jump to today |
-| `enter` | open the day's commands |
+| `enter` | open the day's sessions |
+| `v` | review: day, `tab` for the week |
+| `tab` (review) | toggle day / week |
 | `/` | search everything |
 | `enter` (search) | open a command |
 | `ctrl+l` (search) | label the selected command |
@@ -174,6 +212,7 @@ Without the hook, `hist` checks the flat files on every launch and re-imports on
 | `hist import` | import and dedupe sources (`--flat` forces flat files) |
 | `hist doctor` | data quality report + capture status |
 | `hist stats` | top tools, hours, busiest day |
+| `hist review` | day/week summary (`--week`, `--day YYYY-MM-DD`) |
 | `hist label list` / `add` / `rm` | manage named command families |
 | `hist capture compact` | ingest the spool and start a fresh one now |
 | `hist demo` | tour with a synthetic year |
@@ -201,15 +240,16 @@ Without the hook, `hist` checks the flat files on every launch and re-imports on
 
 ## Roadmap
 
-1. **Sessions.** Group commands into work sessions by repo + time gap, then answer "what did I ship today" from structure — not from a model guessing.
-2. **Template slots.** Fill `{image}` / `{service}` from values you have actually used, with a picker, and save the result back as a variant.
-3. **Optional narration.** A local 3–4B model that turns a 40-event session into three sentences, plus a natural-language → filter compiler. Off the typing path, opt-in, local-only.
+1. **Template slots.** Fill `{image}` / `{service}` from values you have actually used, with a picker, and save the result back as a variant.
+2. **Git branch at capture time.** Read `.git/HEAD` in the hook so sessions know which branch they happened on, without forking.
+3. **Optional narration.** A local 3–4B model that turns one session into three sentences, plus a natural-language → filter compiler. Off the typing path, opt-in, local-only.
 4. **Sync.** Probably never. Atuin already does end-to-end encrypted sync better than a weekend project will; the differentiator is the lens, not the pipe.
 
 ## Limits
 
 - Flat history files cap your past at `SAVEHIST` lines. `hist doctor` prints the two lines to add to `~/.zshrc`; they only help going forward.
 - The capture hook records forward only. It cannot invent the exit code of a command you ran last month.
+- Sessions need a working directory. Flat history files produce time-only sessions, and the review says so instead of guessing.
 - Command explanations are heuristic (known tools, subcommands and common flags), not man pages. The UI says so.
 - Families are structural, not semantic: `docker compose up` and `docker-compose up` are two families until you label them.
 - A run from `hist` is not recorded back into the database yet, so recipe usage does not feed the timeline.

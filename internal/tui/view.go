@@ -52,6 +52,8 @@ func (m *Model) render() []string {
 		lines = m.viewDetail()
 	case ModeHelp:
 		lines = m.viewHelp()
+	case ModeReview:
+		lines = m.viewReview()
 	case ModeCatalog:
 		lines = m.viewCatalog()
 	case ModeFamily:
@@ -130,6 +132,7 @@ func (m *Model) viewTimeline() []string {
 		key("/"), "search",
 		key("c"), "catalog",
 		key("enter"), "day view",
+		key("v"), "review",
 		key("t"), "today",
 		key("?"), "help",
 		key("q"), "quit",
@@ -628,32 +631,173 @@ func (m *Model) searchRows(height int) []string {
 }
 
 func (m *Model) viewDay() []string {
-	if m.day == nil {
+	sessions := m.ix.SessionsOn(m.sel)
+	var wall time.Duration
+	cmds := 0
+	for _, s := range sessions {
+		wall += s.Span()
+		cmds += len(s.Events)
+	}
+	lines := []string{m.header("day", m.sel.Format("Mon Jan 2, 2006"),
+		analyze.Plural(len(sessions), "session"),
+		analyze.HumanWall(wall),
+		analyze.Plural(cmds, "command"))}
+	lines = append(lines, m.th.Faint.Render(strings.Repeat("─", min(m.w, 80))))
+
+	if len(sessions) == 0 {
+		lines = append(lines, "", "  "+m.th.Dim.Render("no sessions on this day"))
+	} else {
+		m.clampDayScroll()
+		h := m.dayHeight()
+		end := m.dayScroll + h
+		if end > len(sessions) {
+			end = len(sessions)
+		}
+		for i := m.dayScroll; i < end; i++ {
+			lines = append(lines, m.sessionLine(sessions[i], i == m.dayIdx, m.w))
+			lines = append(lines, m.sessionSub(sessions[i], m.w))
+		}
+		hasCtx := false
+		for _, s := range sessions {
+			if s.ProjectKey != "" {
+				hasCtx = true
+				break
+			}
+		}
+		if !hasCtx {
+			lines = append(lines, "", "  "+m.th.Faint.Render("no directory context — `hist init` records cwd, exit and duration"))
+		}
+	}
+
+	for len(lines) < m.h-1 {
+		lines = append(lines, "")
+	}
+	lines = append(lines, m.footer(
+		key("enter"), "commands",
+		key("v"), "review",
+		key("j/k"), "move",
+		key("esc"), "back",
+	))
+	return lines
+}
+
+// sessionLine is the one-line summary of a session in the day list.
+func (m *Model) sessionLine(s *analyze.Session, selected bool, width int) string {
+	rng := s.Start.Format("15:04") + "–" + s.End.Format("15:04")
+	projW := 24
+	if width < 90 {
+		projW = 14
+	}
+	proj := padRight(clip(s.Project, projW), projW)
+	right := analyze.HumanWall(s.Span()) + " · " + analyze.Plural(len(s.Events), "command")
+	if s.Fails > 0 {
+		right += fmt.Sprintf(" · %d failed", s.Fails)
+	}
+	if selected {
+		plain := " " + rng + "  " + proj + "  " + right
+		return m.th.Marker.Render("▌") + m.th.RowSel.Render(clip(plain, width-1))
+	}
+	return " " + m.th.Faint.Render(rng) + "  " + m.th.Accent2.Render(proj) + "  " + m.th.Dim.Render(clip(right, width-42))
+}
+
+// sessionSub is the dim second line: what the session was made of.
+func (m *Model) sessionSub(s *analyze.Session, width int) string {
+	parts := make([]string, 0, 3)
+	for i, t := range s.Tools {
+		if i >= 3 {
+			break
+		}
+		parts = append(parts, t.Name)
+	}
+	sub := strings.Join(parts, " · ")
+	if len(s.Retries) > 0 {
+		sub += fmt.Sprintf("   retried %s %d×", s.Retries[0].Sig, s.Retries[0].Fails)
+	}
+	if sub == "" {
+		sub = analyze.Plural(len(s.Events), "command")
+	}
+	return "    " + m.th.Faint.Render(clip(sub, width-4))
+}
+
+func (m *Model) viewReview() []string {
+	r := m.review
+	if r == nil {
 		m.mode = ModeTimeline
 		return m.viewTimeline()
 	}
-	title := fmt.Sprintf("%s  ·  %d commands · %d failed", m.day.Date.Format("Mon Jan 2, 2006"), m.day.Count, m.day.Fails)
-	lines := []string{m.header(title), ""}
-	evs := m.dayEvents()
-	if len(evs) == 0 {
-		lines = append(lines, m.th.Dim.Render("no commands"))
-	}
-	h := m.listHeight()
-	end := m.listScroll + h
-	if end > len(evs) {
-		end = len(evs)
-	}
-	for i := m.listScroll; i < end; i++ {
-		lines = append(lines, m.rowLine(evs[i], i == m.listIdx, false, m.w, 1))
+	th := m.th
+	lines := []string{m.header("review", r.Label)}
+	if r.Empty {
+		lines = append(lines, "", "  "+th.Dim.Render("no sessions in this range"))
+		lines = append(lines, "", "  "+th.Faint.Render("the capture hook and atuin both provide the cwd/duration this needs"))
+	} else {
+		lines = append(lines, "")
+		summary := " across " + analyze.Plural(len(r.Sessions), "session") + " · " + analyze.Plural(r.Events, "command")
+		if !r.NoContext {
+			summary += " · " + analyze.Plural(len(r.Projects), "project")
+		}
+		lines = append(lines, "  "+th.Accent.Render(analyze.HumanWall(r.Wall))+th.Dim.Render(summary))
+		lines = append(lines, "")
+		if r.NoContext {
+			lines = append(lines, "  "+th.Warn.Render("no directory context")+
+				th.Dim.Render(" — run `hist init` to record cwd and exit codes"))
+		} else {
+			lines = append(lines, "  "+th.Faint.Render("PROJECTS"))
+			maxWall := time.Duration(1)
+			for _, p := range r.Projects {
+				if p.Wall > maxWall {
+					maxWall = p.Wall
+				}
+			}
+			barW := 22
+			for _, p := range r.Projects {
+				n := int(float64(barW) * float64(p.Wall) / float64(maxWall))
+				if n < 1 {
+					n = 1
+				}
+				bar := th.Accent.Render(strings.Repeat("█", n))
+				lines = append(lines, fmt.Sprintf("  %s %s %s",
+					th.Text.Render(padRight(clip(p.Name, 16), 16)),
+					bar,
+					th.Dim.Render(analyze.HumanWall(p.Wall))))
+			}
+		}
+		lines = append(lines, "")
+		if r.Known == 0 {
+			lines = append(lines, "  "+th.Dim.Render("exit codes not recorded")+
+				th.Faint.Render("  ·  ")+th.Dim.Render("longest focus "+analyze.HumanWall(r.Longest)))
+		} else if r.Fails == 0 {
+			lines = append(lines, "  "+th.Good.Render("no failures")+
+				th.Faint.Render("  ·  ")+th.Dim.Render("longest focus "+analyze.HumanWall(r.Longest)))
+		} else {
+			suffix := ""
+			if r.Known != r.Events {
+				suffix = " of known"
+			}
+			lines = append(lines, "  "+th.Bad.Render(fmt.Sprintf("%d failed", r.Fails))+
+				th.Dim.Render(fmt.Sprintf(" (%d%%%s)", r.FailurePct(), suffix))+
+				th.Faint.Render("  ·  ")+th.Dim.Render("longest focus "+analyze.HumanWall(r.Longest)))
+		}
+		if len(r.Retries) > 0 {
+			parts := make([]string, 0, len(r.Retries))
+			for _, rt := range r.Retries {
+				parts = append(parts, fmt.Sprintf("%s %d×", rt.Sig, rt.Fails))
+			}
+			lines = append(lines, "  "+th.Warn.Render("retried ")+th.Dim.Render(strings.Join(parts, ", ")))
+		}
+		if r.Busiest != "" && m.reviewWeek {
+			if t, err := time.ParseInLocation("2006-01-02", r.Busiest, time.Local); err == nil {
+				lines = append(lines, "  "+th.Faint.Render(fmt.Sprintf("busiest %s · %d commands", t.Format("Mon Jan 2"), r.BusiestN)))
+			}
+		}
 	}
 	for len(lines) < m.h-1 {
 		lines = append(lines, "")
 	}
 	lines = append(lines, m.footer(
-		key("j/k"), "move",
-		key("enter"), "details",
+		key("tab"), "day/week",
+		key("←→"), "move",
 		key("y"), "copy",
-		key("l"), "label",
 		key("esc"), "back",
 	))
 	return lines
@@ -838,7 +982,8 @@ func (m *Model) viewHelp() []string {
 		{"↑↓  j k", "move one week"},
 		{"g / G", "first / last day"},
 		{"t", "jump to today"},
-		{"enter", "open the day's commands"},
+		{"enter", "open the day's sessions"},
+		{"v", "review this day / week"},
 		{"/", "search everything"},
 		{"ctrl+l", "label the selected command (search)"},
 		{"c", "catalog: everything you can do"},

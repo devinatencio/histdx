@@ -58,6 +58,10 @@ type Index struct {
 
 	Clusters     []*Cluster
 	ClusterBySig map[string]*Cluster
+
+	Sessions      []*Session
+	sessionsByDay map[string][]*Session
+	projects      *projector
 }
 
 // Build indexes events (which must be sorted by time).
@@ -112,6 +116,7 @@ func Build(raw []store.Event) *Index {
 	}
 	ix.computeLevels()
 	ix.buildClusters()
+	ix.buildSessions()
 	return ix
 }
 

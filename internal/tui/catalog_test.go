@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -304,5 +305,58 @@ func TestClusterStats(t *testing.T) {
 	}
 	if len(cl.Variants) != 2 {
 		t.Fatalf("variants = %d, want 2", len(cl.Variants))
+	}
+}
+
+func TestDaySessionsFlow(t *testing.T) {
+	m := newTestModel(nil)
+	m.keyTimeline("enter")
+	if m.mode != ModeDay {
+		t.Fatalf("mode = %v, want day", m.mode)
+	}
+	sessions := m.daySessions()
+	if len(sessions) == 0 {
+		t.Fatal("no sessions for the selected day")
+	}
+	body := strings.Join(m.render(), "\n")
+	if !strings.Contains(body, "session") || !strings.Contains(body, "commands") {
+		t.Fatalf("day view missing session summary:\n%s", body)
+	}
+	m.keyDay("enter")
+	if m.mode != ModeFamily {
+		t.Fatalf("mode = %v, want family", m.mode)
+	}
+	if len(m.fam) == 0 || m.listBack != ModeDay {
+		t.Fatalf("session commands not opened (fam=%d back=%v)", len(m.fam), m.listBack)
+	}
+	m.keyFamily("esc")
+	if m.mode != ModeDay {
+		t.Fatalf("esc returned to %v, want day", m.mode)
+	}
+}
+
+func TestReviewTogglesAndCopies(t *testing.T) {
+	m := newTestModel(nil)
+	m.keyTimeline("v")
+	if m.mode != ModeReview || m.review == nil {
+		t.Fatalf("mode=%v review=%v", m.mode, m.review)
+	}
+	if m.review.Empty {
+		t.Fatal("review empty for test data")
+	}
+	m.keyReview("tab")
+	if !m.reviewWeek {
+		t.Fatal("tab did not switch to week")
+	}
+	body := strings.Join(m.render(), "\n")
+	if !strings.Contains(body, "PROJECTS") || !strings.Contains(body, "longest focus") {
+		t.Fatalf("review body missing sections:\n%s", body)
+	}
+	if _, cmd := m.keyReview("y"); cmd == nil {
+		t.Fatal("y did not produce a copy command")
+	}
+	m.keyReview("esc")
+	if m.mode != ModeTimeline {
+		t.Fatalf("esc returned to %v", m.mode)
 	}
 }

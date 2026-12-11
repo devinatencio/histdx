@@ -2,7 +2,10 @@ package main
 
 import (
 	"math/rand"
+	"os"
+	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -55,6 +58,11 @@ func generateYear() []store.Event {
 	now := time.Now()
 	end := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.Local)
 	start := end.AddDate(-1, 0, 0)
+	home, _ := os.UserHomeDir()
+	dirs := make([]string, len(demoDirs))
+	for i, d := range demoDirs {
+		dirs[i] = expandHome(d, home)
+	}
 
 	sessions := []func(r *rand.Rand) []string{
 		morningTriage, featureWork, dockerLoop, deployLoop, testLoop,
@@ -87,10 +95,11 @@ func generateYear() []store.Event {
 		for s := 0; s < nSessions; s++ {
 			pick := sessions[rng.Intn(len(sessions))]
 			cmds := pick(rng)
+			baseDir := dirs[rng.Intn(len(dirs))]
 			ts := time.Date(d.Year(), d.Month(), d.Day(), hour, rng.Intn(60), rng.Intn(60), 0, time.Local)
 			for _, c := range cmds {
 				ts = ts.Add(time.Duration(20+rng.Intn(400)) * time.Second)
-				dir := demoDirs[rng.Intn(len(demoDirs))]
+				dir := baseDir
 				exit := 0
 				if rng.Float64() < 0.06 {
 					exit = 1 + rng.Intn(2)
@@ -137,7 +146,7 @@ func generateYear() []store.Event {
 			exit = 1
 		}
 		events = append(events, store.Event{
-			TS: ts.Unix(), Cmd: mo.cmd, CWD: mo.cwd, Exit: exit,
+			TS: ts.Unix(), Cmd: mo.cmd, CWD: expandHome(mo.cwd, home), Exit: exit,
 			DurationMS: int64(300 + i*200), Host: "macbook", Source: "demo",
 		})
 	}
@@ -147,6 +156,13 @@ func generateYear() []store.Event {
 	}
 	sort.SliceStable(events, func(i, j int) bool { return events[i].TS < events[j].TS })
 	return events
+}
+
+func expandHome(p, home string) string {
+	if strings.HasPrefix(p, "~/") && home != "" {
+		return filepath.Join(home, strings.TrimPrefix(p, "~/"))
+	}
+	return p
 }
 
 func morningTriage(r *rand.Rand) []string {

@@ -20,7 +20,7 @@ import (
 	"hist/internal/tui"
 )
 
-const version = "0.3.0"
+const version = "0.4.0"
 
 func main() {
 	args, noAnim := parseFlags(os.Args[1:])
@@ -48,6 +48,8 @@ func main() {
 		runLabel(db, args[1:])
 	case "capture":
 		runCapture(db, args[1:])
+	case "review":
+		runReview(db, args[1:])
 	case "demo":
 		runDemo(noAnim)
 	case "stats":
@@ -93,6 +95,7 @@ usage:
   hist import       import history from zsh, bash, fish, atuin or mcfly
   hist doctor       check how much history you are actually keeping
   hist stats        print a plain-text summary
+  hist review       what you did today (--week for the week, --day YYYY-MM-DD)
   hist label list   list named command families
   hist label add "deploy prod" "docker compose up" "docker compose -f prod.yml up -d"
   hist label rm "docker compose up"
@@ -528,6 +531,47 @@ func runDoctor(db *store.DB) {
 	fmt.Println(dim("  this only affects the future — commands already dropped cannot be recovered."))
 }
 
+func runReview(db *store.DB, args []string) {
+	week := false
+	dayStr := ""
+	for i := 0; i < len(args); i++ {
+		switch args[i] {
+		case "--week", "-w":
+			week = true
+		case "--day", "--date":
+			if i+1 < len(args) {
+				dayStr = args[i+1]
+				i++
+			}
+		}
+	}
+	refreshFlat(db)
+	ingestCapture(db)
+	ix, err := loadIndex(db)
+	if err != nil {
+		fatal("%v", err)
+	}
+	ref := time.Now()
+	if dayStr != "" {
+		t, err := time.ParseInLocation("2006-01-02", dayStr, time.Local)
+		if err != nil {
+			fatal("bad date %q — use YYYY-MM-DD", dayStr)
+		}
+		ref = t
+	}
+	var r *analyze.Review
+	if week {
+		r = ix.ReviewWeek(ref)
+	} else {
+		r = ix.ReviewDay(ref)
+	}
+	fmt.Print(r.Text())
+	if r.Empty && len(ix.Sessions) > 0 {
+		last := ix.Sessions[len(ix.Sessions)-1].Start
+		fmt.Printf("\ntry: hist review --day %s\n", last.Format("2006-01-02"))
+	}
+}
+
 func runCapture(db *store.DB, args []string) {
 	if len(args) == 0 || args[0] != "compact" {
 		fatal("usage: hist capture compact")
@@ -647,12 +691,18 @@ func runSnapshot(db *store.DB, args []string) {
 	labelSig := ""
 	runSig := ""
 	labelFrom := ""
+	review := false
+	week := false
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
 		case "--demo":
 			demo = true
 		case "--catalog":
 			catalog = true
+		case "--review":
+			review = true
+		case "--week":
+			week = true
 		case "--label-from":
 			if i+1 < len(args) {
 				labelFrom = args[i+1]
@@ -730,6 +780,9 @@ func runSnapshot(db *store.DB, args []string) {
 	}
 	if labelFrom != "" {
 		m.ShowLabelFromQuery(labelFrom)
+	}
+	if review {
+		m.ShowReview(week)
 	}
 	if open != "" {
 		if hits := ix.Search(open, 1); len(hits) > 0 {

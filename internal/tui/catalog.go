@@ -191,6 +191,7 @@ func (m *Model) openFamily() {
 	}
 	m.fam = m.ix.EventsFor(c.sig)
 	m.famTitle = c.name
+	m.listBack = ModeCatalog
 	m.listIdx, m.listScroll = 0, 0
 	m.mode = ModeFamily
 }
@@ -358,7 +359,11 @@ func (m *Model) keyCatalog(k string, msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 func (m *Model) keyFamily(k string) (tea.Model, tea.Cmd) {
 	switch k {
 	case "esc", "q":
-		m.mode = ModeCatalog
+		back := m.listBack
+		if back == ModeTimeline {
+			back = ModeCatalog
+		}
+		m.mode = back
 	case "j", "down":
 		m.moveCursor(1)
 	case "k", "up":
@@ -893,6 +898,14 @@ func (m *Model) ShowLabelFromQuery(q string) {
 	if ev := m.currentEvent(); ev != nil {
 		m.openFormFor(ev, ModeSearch)
 	}
+}
+
+// ShowReview opens the day or week review (snapshot/testing).
+func (m *Model) ShowReview(week bool) {
+	m.reviewBack = ModeTimeline
+	m.reviewWeek = week
+	m.refreshReview()
+	m.mode = ModeReview
 }
 
 // ShowFamily opens one family's command list (snapshot/testing).
