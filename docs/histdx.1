@@ -31,11 +31,21 @@ Preview, install or remove the zsh capture hook. With
 .B --keys
 also bind Up and Ctrl-R to the picker.
 .TP
-.B histdx import [--flat] [--file FILE]
-Import all available history sources, or merge a JSONL export.
+.B histdx import [--flat] [--file FILE] [--reset-approx] [--quiet]
+Import all available history sources, merge a JSONL export, or rebuild
+estimated flat history with --reset-approx.
 .TP
 .B histdx export [\-o FILE]
 Write a JSONL export of events and labels.
+.TP
+.B histdx service install [--interval 15m] [--bin PATH]
+Install a launchd user agent (macOS) or systemd user timer (Linux) that
+runs
+.B histdx import --quiet
+every interval.
+.TP
+.B histdx service status | uninstall | print
+Inspect, remove or print the background importer.
 .TP
 .B histdx doctor
 Report data quality, shell settings and capture status.

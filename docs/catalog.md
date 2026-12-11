@@ -72,7 +72,7 @@ histdx · fill · ssh
 
 - `{name}` is a slot; names may contain letters, digits, `_` and `-`.
 - `${SHELL}` is left alone — that is the shell's business.
-- `{{` escapes a literal brace.
+- `{% raw %}{{{% endraw %}` escapes a literal brace.
 - Single-quoted braces are literal, so `awk '{print $1}'` is never a template.
 - Duplicate slots are filled everywhere.
 

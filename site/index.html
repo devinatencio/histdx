@@ -287,7 +287,7 @@ installed and loaded
           <li><strong>The zsh hook</strong> appends every command to a spool, independent of shell history.</li>
           <li><strong><code>histdx service install</code></strong> runs a quiet import every 15 minutes with launchd or systemd <code>--user</code>.</li>
         </ul>
-        <p class="note"><strong>On a headless server</strong> without a user systemd session, use cron: <code>*/15 * * * * histdx import --quiet</code>.</p>
+        <p class="note"><strong>On a headless server</strong> without a user systemd session, use cron: <code>*/15 * * * * histdx import --quiet</code>. macOS/Linux details are in <a href="https://github.com/devinatencio/histdx/blob/main/docs/service.md">Background import</a>.</p>
       </div>
     </div>
   </section>
@@ -334,6 +334,7 @@ installed and loaded
       <a class="doc-link" href="https://github.com/devinatencio/histdx/blob/main/docs/capture.md">Capture<span>hook · Atuin · service · privacy</span></a>
       <a class="doc-link" href="https://github.com/devinatencio/histdx/blob/main/docs/keyboard.md">Keyboard<span>every key · pgup/pgdn</span></a>
       <a class="doc-link" href="https://github.com/devinatencio/histdx/blob/main/docs/commands.md">CLI<span>every command and flag</span></a>
+      <a class="doc-link" href="https://github.com/devinatencio/histdx/blob/main/docs/service.md">Background import<span>launchd · systemd · cron</span></a>
     </div>
   </section>
 </main>

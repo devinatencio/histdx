@@ -101,6 +101,17 @@ Open a new shell. `histdx` imports Atuin's database incrementally on every launc
 
 Do nothing. `histdx` re-imports a flat file when its size or mtime changes, so the timeline stays current. You will not get directories or exit codes, and the review will say **no directory context** rather than invent them.
 
+## Keep importing in the background
+
+A capped shell history can discard commands before you next open histdx. Install the scheduled importer once:
+
+```sh
+histdx service install       # every 15 minutes; launchd or systemd --user
+histdx service status
+```
+
+On macOS it is a launchd user agent with logs in `~/Library/Logs/histdx.log`. On Linux it is a systemd `--user` timer; on a headless server use the cron fallback in **[Background import](service.md)**. Remove it with `histdx service uninstall`.
+
 ## Check your setup
 
 ```sh

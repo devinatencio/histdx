@@ -117,7 +117,7 @@ Without Atuin and without the hook, histdx re-imports changed flat files and sho
 A shell history file is capped by `HISTSIZE`/`HISTFILESIZE`/`SAVEHIST`. If histdx only runs when you open the TUI, a burst of commands can push older ones out of the file before histdx imports them. Two things prevent that:
 
 - **Atuin or the histdx hook**: both record outside the capped shell file. Atuin keeps its own database; the hook appends to `capture.log`. histdx imports the retained source when it next runs.
-- **The background importer**: `histdx service install` runs `histdx import --quiet` every 15 minutes through launchd (macOS) or systemd `--user` (Linux). That is close enough to continuous for a 10k shell file. Check it with `histdx service status`; remove it with `histdx service uninstall`.
+- **The background importer**: `histdx service install` runs `histdx import --quiet` every 15 minutes through launchd (macOS) or systemd `--user` (Linux). That is close enough to continuous for a 10k shell file. Check it with `histdx service status`; remove it with `histdx service uninstall`. See **[Background import](service.md)** for the platform details, logs and cron fallback.
 
 Flat files are re-read only when their size/mtime changes, and imports are idempotent, so the service is cheap when nothing has changed. Once an event is in `histdx.db` the shell cap no longer affects it.
 

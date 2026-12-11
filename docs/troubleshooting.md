@@ -123,6 +123,23 @@ Already recorded? Atuin can delete matching entries with `atuin search --delete 
 
 histdx imports Atuin's AI-agent rows but hides them by default, so the timeline, search and picker stay yours. `histdx --agents` (or `HISTDX_SHOW_AGENTS=1`) includes them; `histdx export` always does. To stop Atuin recording agent commands at all, run `atuin setup --only --no-agent-history`; re-enable with `atuin setup --only --agent-history --agents opencode`.
 
+## How do I keep history if I don't run histdx every day?
+
+Install the background importer so a capped shell file cannot roll over first:
+
+```sh
+histdx service install
+histdx service status
+```
+
+macOS uses launchd; Linux uses a systemd `--user` timer. On a headless server without a user systemd session, use cron:
+
+```cron
+*/15 * * * * /usr/bin/histdx import --quiet
+```
+
+See [Background import](service.md) for the plist/unit paths, logs, interval changes and uninstall commands. Atuin is the alternative: it keeps its own database independent of `HISTSIZE`.
+
 ## How do I save an install guide?
 
 Open the day, select the session, press `b`, name it. Or start one before the work:

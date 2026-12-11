@@ -91,7 +91,7 @@ histdx service install       # every 15 minutes; launchd or systemd --user
 histdx service status
 ```
 
-Or use Atuin, which keeps its own database outside the shell cap. `histdx service uninstall` removes the importer.
+Or use Atuin, which keeps its own database outside the shell cap. `histdx service uninstall` removes the importer. See **[Background import](docs/service.md)** for macOS, Linux, logs and the cron fallback.
 
 Save the install you just did as a guide:
 
@@ -140,6 +140,7 @@ capture block is replaced the next time you run `histdx init --write`.
 | [Catalog, labels, templates](docs/catalog.md) | families, labels, slots, running recipes |
 | [Guides](docs/guides.md) | live or retrospective, draft review, notes, Markdown export |
 | [Capture](docs/capture.md) | hook, Atuin, flat files, spool rotation, privacy |
+| [Background import](docs/service.md) | launchd/systemd schedule, logs, status, cron fallback |
 | [Keyboard reference](docs/keyboard.md) | every key on every screen |
 | [CLI reference](docs/commands.md) | every command and flag, including `snapshot` |
 | [Use cases](docs/use-cases.md) | eight concrete workflows |

@@ -81,7 +81,7 @@ The interval defaults to 15 minutes. On a headless server without a user systemd
 */15 * * * * /usr/bin/histdx import --quiet
 ```
 
-`--bin PATH` pins the executable path; by default histdx uses the `histdx` on `PATH`.
+`--bin PATH` pins the executable path; by default histdx uses the `histdx` on `PATH`. Full macOS/Linux details, logs and status commands are in **[Background import](service.md)**.
 
 ### `histdx export [-o FILE]`
 
