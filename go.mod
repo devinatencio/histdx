@@ -1,4 +1,4 @@
-module histdx
+module github.com/devinatencio/histdx
 
 go 1.27.5
 

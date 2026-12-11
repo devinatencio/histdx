@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"histdx/internal/store"
+	"github.com/devinatencio/histdx/internal/store"
 )
 
 func mkEv(id int64, t time.Time, cmd, cwd string, exit int) store.Event {

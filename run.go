@@ -11,10 +11,10 @@ import (
 
 	xterm "github.com/charmbracelet/x/term"
 
-	"histdx/internal/analyze"
-	"histdx/internal/runs"
-	"histdx/internal/store"
-	"histdx/internal/tui"
+	"github.com/devinatencio/histdx/internal/analyze"
+	"github.com/devinatencio/histdx/internal/runs"
+	"github.com/devinatencio/histdx/internal/store"
+	"github.com/devinatencio/histdx/internal/tui"
 )
 
 const runUsage = `usage: histdx run <label> [--print] [--yes] [--set name=value] [--cwd dir]

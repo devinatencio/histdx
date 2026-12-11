@@ -10,10 +10,10 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"histdx/internal/analyze"
-	"histdx/internal/guide"
-	"histdx/internal/store"
-	"histdx/internal/tui"
+	"github.com/devinatencio/histdx/internal/analyze"
+	"github.com/devinatencio/histdx/internal/guide"
+	"github.com/devinatencio/histdx/internal/store"
+	"github.com/devinatencio/histdx/internal/tui"
 )
 
 func runGuide(db *store.DB, args []string, noAnim bool) {

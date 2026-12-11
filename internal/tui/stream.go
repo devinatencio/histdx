@@ -7,7 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"histdx/internal/analyze"
+	"github.com/devinatencio/histdx/internal/analyze"
 )
 
 type streamRow struct {

@@ -18,16 +18,19 @@ Linux from the release page (use `arm64` on ARM):
 
 ```sh
 # Debian / Ubuntu
-sudo dpkg -i histdx_0.20.4-1_amd64.deb
+sudo dpkg -i histdx_0.20.5-1_amd64.deb
 # Fedora / RHEL / AlmaLinux
-sudo rpm -i histdx-0.20.4-1.x86_64.rpm
+sudo rpm -i histdx-0.20.5-1.x86_64.rpm
 ```
 
 From source:
 
 ```sh
+go install github.com/devinatencio/histdx@latest
+
+# or from a clone:
 git clone https://github.com/devinatencio/histdx.git && cd histdx
-make install          # go install .
+make install
 # or
 make build && ./histdx
 ```
@@ -162,12 +165,28 @@ The schema migrates itself with `CREATE TABLE IF NOT EXISTS`; existing data and 
 ## Uninstalling
 
 ```sh
-histdx init --remove            # if you installed the hook
-rm -rf ~/Library/Application\ Support/histdx   # macOS
-# or: rm -rf ~/.local/share/histdx             # Linux
-rm "$(command -v histdx)"
+histdx service uninstall        # stop the background importer, if installed
+histdx init --remove            # remove the zsh capture block, if installed
 ```
 
-If you used Atuin, removing `histdx` does not touch Atuin's database.
+Then remove the binary with the same tool that installed it:
+
+```sh
+brew uninstall histdx           # macOS / Homebrew
+# or, from a .deb / .rpm:
+sudo dpkg -r histdx
+sudo rpm -e histdx
+# or, if you used `make install`:
+rm ~/go/bin/histdx
+```
+
+Remove the local data separately; this deletes events, labels and guides:
+
+```sh
+rm -rf "$HOME/Library/Application Support/histdx"       # macOS
+rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/histdx"    # Linux
+```
+
+If you used Atuin, removing histdx does not touch Atuin's database or your shell history files.
 
 Next: **[Timeline](timeline.md)** or jump to **[Keyboard](keyboard.md)**.

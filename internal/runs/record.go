@@ -5,8 +5,8 @@ import (
 	"os"
 	"time"
 
-	"histdx/internal/redact"
-	"histdx/internal/store"
+	"github.com/devinatencio/histdx/internal/redact"
+	"github.com/devinatencio/histdx/internal/store"
 )
 
 // Record stores one command launched by histdx. The command is redacted before

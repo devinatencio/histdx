@@ -12,18 +12,18 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"histdx/internal/analyze"
-	"histdx/internal/capture"
-	"histdx/internal/runs"
-	"histdx/internal/shellhook"
-	"histdx/internal/sources"
-	"histdx/internal/store"
-	"histdx/internal/tui"
+	"github.com/devinatencio/histdx/internal/analyze"
+	"github.com/devinatencio/histdx/internal/capture"
+	"github.com/devinatencio/histdx/internal/runs"
+	"github.com/devinatencio/histdx/internal/shellhook"
+	"github.com/devinatencio/histdx/internal/sources"
+	"github.com/devinatencio/histdx/internal/store"
+	"github.com/devinatencio/histdx/internal/tui"
 )
 
 // version is a variable so release builds can set it with -ldflags
 // "-X main.version=...". The value here is the development default.
-var version = "0.20.4"
+var version = "0.20.5"
 
 func main() {
 	args, noAnim := parseFlags(os.Args[1:])
@@ -332,6 +332,16 @@ func runImport(db *store.DB, args []string) {
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
+		case a == "-h" || a == "--help":
+			fmt.Print(`usage: histdx import [--flat] [--file FILE] [--quiet] [--reset-approx]
+
+Reads zsh, bash, fish, Atuin and McFly history and ingests the hook spool.
+  --flat           force flat files even when a hook or Atuin is active
+  --file FILE, -f  merge a histdx JSONL export instead
+  --quiet, -q      no report; used by the background importer
+  --reset-approx   delete estimated events and rebuild flat history once
+`)
+			return
 		case a == "--flat":
 			forceFlat = true
 		case a == "--quiet" || a == "-q":

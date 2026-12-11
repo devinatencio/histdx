@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"histdx/internal/store"
+	"github.com/devinatencio/histdx/internal/store"
 )
 
 func TestParseGuideTime(t *testing.T) {

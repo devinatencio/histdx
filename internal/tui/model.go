@@ -9,8 +9,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"histdx/internal/analyze"
-	"histdx/internal/store"
+	"github.com/devinatencio/histdx/internal/analyze"
+	"github.com/devinatencio/histdx/internal/store"
 )
 
 // Mode is the current screen.

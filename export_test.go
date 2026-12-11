@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"histdx/internal/store"
+	"github.com/devinatencio/histdx/internal/store"
 )
 
 func TestExportImportRoundTrip(t *testing.T) {

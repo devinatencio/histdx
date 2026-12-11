@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"histdx/internal/store"
+	"github.com/devinatencio/histdx/internal/store"
 )
 
 func ev(id int64, ts int64, cmd, cwd string, exit int) store.Event {

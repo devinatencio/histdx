@@ -1,0 +1,54 @@
+name: Bug report
+description: Something in histdx is wrong or confusing
+title: "[bug] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing. Please redact commands, paths and credentials you do not want public.
+  - type: input
+    id: version
+    attributes:
+      label: histdx version
+      description: Output of `histdx version`
+      placeholder: histdx 0.20.4
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: OS and install
+      description: macOS/Linux, architecture, and Homebrew/DEB/RPM/source
+      placeholder: macOS 15 arm64, Homebrew
+    validations:
+      required: true
+  - type: dropdown
+    id: capture
+    attributes:
+      label: Capture source
+      options:
+        - Atuin
+        - zsh hook
+        - flat history file
+        - background importer
+        - not sure
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you run and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: histdx doctor
+      description: Redacted output if relevant
+      render: text
+  - type: textarea
+    id: steps
+    attributes:
+      label: Minimal reproduction
+      description: Steps, keys, or a command sequence
+      render: text

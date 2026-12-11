@@ -10,9 +10,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"histdx/internal/analyze"
-	"histdx/internal/store"
-	"histdx/internal/tui"
+	"github.com/devinatencio/histdx/internal/analyze"
+	"github.com/devinatencio/histdx/internal/store"
+	"github.com/devinatencio/histdx/internal/tui"
 )
 
 // runDemo opens the timeline over a synthetic year of history. It never touches

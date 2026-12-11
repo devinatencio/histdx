@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"histdx/internal/analyze"
-	"histdx/internal/store"
+	"github.com/devinatencio/histdx/internal/analyze"
+	"github.com/devinatencio/histdx/internal/store"
 )
 
 // Steps copies the useful commands from events into guide steps. Agent

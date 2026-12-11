@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"histdx/internal/capture"
+	"github.com/devinatencio/histdx/internal/capture"
 )
 
 func TestZshBlockIsParseable(t *testing.T) {

@@ -7,10 +7,10 @@ import (
 	"runtime"
 	"time"
 
-	"histdx/internal/analyze"
-	"histdx/internal/bench"
-	"histdx/internal/store"
-	"histdx/internal/tui"
+	"github.com/devinatencio/histdx/internal/analyze"
+	"github.com/devinatencio/histdx/internal/bench"
+	"github.com/devinatencio/histdx/internal/store"
+	"github.com/devinatencio/histdx/internal/tui"
 )
 
 // runBench measures a synthetic corpus end to end against a temporary database.

@@ -6,7 +6,7 @@ import (
 	"math/rand"
 	"time"
 
-	"histdx/internal/store"
+	"github.com/devinatencio/histdx/internal/store"
 )
 
 var repos = []string{

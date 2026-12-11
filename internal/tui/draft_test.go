@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"histdx/internal/store"
+	"github.com/devinatencio/histdx/internal/store"
 )
 
 func draftFixture(t *testing.T) (*Model, *store.DB) {

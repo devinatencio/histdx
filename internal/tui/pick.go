@@ -8,7 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
-	"histdx/internal/analyze"
+	"github.com/devinatencio/histdx/internal/analyze"
 )
 
 // PickModel is a minimal command selector for the shell widget. The UI renders

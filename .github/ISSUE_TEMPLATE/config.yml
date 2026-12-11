@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Documentation
+    url: https://github.com/devinatencio/histdx/tree/main/docs
+    about: Getting started, capture, guides, CLI and troubleshooting.
+  - name: Website
+    url: https://devinatencio.github.io/histdx/
+    about: What histdx does, install commands and the feature tour.

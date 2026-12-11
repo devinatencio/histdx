@@ -12,7 +12,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/mattn/go-runewidth"
 
-	"histdx/internal/analyze"
+	"github.com/devinatencio/histdx/internal/analyze"
 )
 
 // View renders the current screen.

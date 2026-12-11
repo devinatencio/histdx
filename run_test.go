@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"histdx/internal/analyze"
-	"histdx/internal/tui"
+	"github.com/devinatencio/histdx/internal/analyze"
+	"github.com/devinatencio/histdx/internal/tui"
 )
 
 func TestParseSet(t *testing.T) {

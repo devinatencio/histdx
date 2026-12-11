@@ -19,7 +19,9 @@ histdx  ·  2,981 commands  ·  20 active days  ·  Nov 21 → Dec 10
 
 `histdx` is the layer your shell history is missing: a calendar and a timeline, search that reads like one, work sessions, a weekly review, a catalog of commands you can name and run, and guides that keep a whole install or deploy sequence. Local-only, deterministic, and fast.
 
-**[Website](https://devinatencio.github.io/histdx/)** · **[Releases](https://github.com/devinatencio/histdx/releases)** · **[Documentation](docs/getting-started.md)**
+**[Website](https://devinatencio.github.io/histdx/)** · **[Releases](https://github.com/devinatencio/histdx/releases)** · **[Documentation](docs/getting-started.md)** · **[Feedback](https://github.com/devinatencio/histdx/issues)**
+
+![histdx timeline](site/assets/og.png)
 
 ## What you get
 
@@ -48,9 +50,9 @@ Linux from the release page:
 
 ```sh
 # Debian / Ubuntu
-sudo dpkg -i histdx_0.20.4-1_amd64.deb
+sudo dpkg -i histdx_0.20.5-1_amd64.deb
 # Fedora / RHEL / AlmaLinux
-sudo rpm -i histdx-0.20.4-1.x86_64.rpm
+sudo rpm -i histdx-0.20.5-1.x86_64.rpm
 ```
 
 `arm64` packages are published alongside `amd64`. The packages install the
@@ -60,6 +62,9 @@ you want the zsh capture hook.
 From source:
 
 ```sh
+go install github.com/devinatencio/histdx@latest
+
+# or from a clone:
 git clone https://github.com/devinatencio/histdx.git
 cd histdx
 make install
@@ -151,6 +156,10 @@ capture block is replaced the next time you run `histdx init --write`.
 
 `histdx` is a working v0.20 with tests for the import pipeline, redaction, sessions, search, labels, slots, guides, background import, and the TUI flows. It is not a history *recorder* in competition with Atuin: it is the lens. Sync, LLM narration and Windows are deliberate non-features for now — see [Limits](docs/troubleshooting.md#limits).
 
+## Feedback
+
+Early testers: please open an [issue](https://github.com/devinatencio/histdx/issues) with the command, OS, and redacted `histdx doctor` output. Bug reports and workflow suggestions are both useful. See [Contributing](CONTRIBUTING.md) and [Security](SECURITY.md).
+
 ## Development
 
 ```sh
@@ -168,7 +177,7 @@ Release artifacts are built by `scripts/release.sh` (also run from the tag
 workflow in `.github/workflows/release.yml`):
 
 ```sh
-make release VERSION=0.20.4
+make release VERSION=0.20.5
 ```
 
 It writes to `dist/`:
@@ -185,7 +194,7 @@ After the release workflow publishes the source tarball, refresh the formula's
 URL and checksum with:
 
 ```sh
-./scripts/update-homebrew.sh 0.20.4
+./scripts/update-homebrew.sh 0.20.5
 ```
 
 Then commit and push the tap.

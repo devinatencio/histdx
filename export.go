@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"histdx/internal/redact"
-	"histdx/internal/store"
+	"github.com/devinatencio/histdx/internal/redact"
+	"github.com/devinatencio/histdx/internal/store"
 )
 
 const exportVersion = 1

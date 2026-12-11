@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"histdx/internal/store"
+	"github.com/devinatencio/histdx/internal/store"
 )
 
 func TestEscapeRoundTrip(t *testing.T) {

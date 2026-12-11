@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"histdx/internal/analyze"
-	"histdx/internal/store"
+	"github.com/devinatencio/histdx/internal/analyze"
+	"github.com/devinatencio/histdx/internal/store"
 )
 
 func TestStepsFiltersSelfAndAgents(t *testing.T) {
