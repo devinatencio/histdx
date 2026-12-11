@@ -1,0 +1,582 @@
+package tui
+
+import (
+	"fmt"
+	"math"
+	"os"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"hist/internal/analyze"
+)
+
+// Mode is the current screen.
+type Mode int
+
+const (
+	ModeTimeline Mode = iota
+	ModeSearch
+	ModeDay
+	ModeDetail
+	ModeHelp
+)
+
+type animMsg struct{}
+type statusMsg struct{ seq int }
+
+const animFrames = 18
+
+// Model is the whole application state.
+type Model struct {
+	th  *Theme
+	ix  *analyze.Index
+	w   int
+	h   int
+	now time.Time
+
+	mode Mode
+	from Mode
+
+	sel       time.Time // selected day, local midnight
+	gridStart time.Time // Monday of the first rendered week
+	weeks     int
+	cellW     int
+
+	frame     int
+	noAnim    bool
+	status    string
+	statusSeq int
+
+	query      string
+	rawHits    []analyze.Hit
+	hits       []analyze.Hit
+	hitN       map[int64]int
+	showAll    bool
+	listIdx    int
+	listScroll int
+
+	day          *analyze.Day
+	detail       *analyze.Event
+	detailFrom   Mode
+	detailScroll int
+
+	doctor []string
+	label  string
+}
+
+// New builds the model over an index.
+func New(ix *analyze.Index, doctor []string, noAnim bool) *Model {
+	m := &Model{
+		th:     NewTheme(noColor()),
+		ix:     ix,
+		w:      100,
+		h:      32,
+		now:    time.Now(),
+		frame:  1,
+		noAnim: noAnim,
+		doctor: doctor,
+	}
+	if n := len(ix.Days); n > 0 {
+		last := ix.Days[n-1].Date
+		m.sel = last
+	} else {
+		t := m.now
+		m.sel = time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.Local)
+	}
+	if noAnim {
+		m.frame = 999
+	}
+	m.layoutGrid()
+	return m
+}
+
+// SetLabel overrides the wordmark, e.g. "hist demo".
+func (m *Model) SetLabel(s string) { m.label = s }
+
+// ShowDetail opens the detail screen for one event.
+func (m *Model) ShowDetail(ev *analyze.Event) { m.openDetail(ev, ModeTimeline) }
+
+// ShowDay opens the full-screen list for one day.
+func (m *Model) ShowDay(d *analyze.Day) {
+	if d == nil {
+		return
+	}
+	m.day = d
+	m.listIdx, m.listScroll = 0, 0
+	m.mode = ModeDay
+}
+
+// Init starts the reveal animation.
+func (m *Model) Init() tea.Cmd {
+	if m.noAnim {
+		return nil
+	}
+	return m.tick()
+}
+
+func (m *Model) tick() tea.Cmd {
+	return tea.Tick(22*time.Millisecond, func(time.Time) tea.Msg { return animMsg{} })
+}
+
+// Update handles messages.
+func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		if msg.Width > 0 {
+			m.w = msg.Width
+		}
+		if msg.Height > 0 {
+			m.h = msg.Height
+		}
+		m.layoutGrid()
+		return m, nil
+	case animMsg:
+		if m.frame < animFrames {
+			m.frame++
+			return m, m.tick()
+		}
+		m.frame = 999
+		return m, nil
+	case statusMsg:
+		if msg.seq == m.statusSeq {
+			m.status = ""
+		}
+		return m, nil
+	case tea.PasteMsg:
+		if m.mode == ModeSearch {
+			m.query += msg.String()
+			m.runSearch()
+		}
+		return m, nil
+	case tea.KeyPressMsg:
+		return m.key(msg)
+	}
+	return m, nil
+}
+
+func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	k := msg.String()
+	if k == "ctrl+c" {
+		return m, tea.Quit
+	}
+	switch m.mode {
+	case ModeTimeline:
+		return m.keyTimeline(k)
+	case ModeSearch:
+		return m.keySearch(k, msg)
+	case ModeDay:
+		return m.keyDay(k)
+	case ModeDetail:
+		return m.keyDetail(k)
+	case ModeHelp:
+		if k == "esc" || k == "q" || k == "?" || k == "enter" || k == " " {
+			m.mode = m.from
+		}
+		return m, nil
+	}
+	return m, nil
+}
+
+func (m *Model) keyTimeline(k string) (tea.Model, tea.Cmd) {
+	switch k {
+	case "q":
+		return m, tea.Quit
+	case "?":
+		m.from = ModeTimeline
+		m.mode = ModeHelp
+	case "/":
+		m.mode = ModeSearch
+		m.query = ""
+		m.hits = nil
+		m.listIdx, m.listScroll = 0, 0
+	case "left", "h":
+		m.shiftDay(-1)
+	case "right", "l":
+		m.shiftDay(1)
+	case "up", "k":
+		m.shiftDay(-7)
+	case "down", "j":
+		m.shiftDay(7)
+	case "g":
+		m.sel = m.firstDay()
+	case "G":
+		m.sel = m.lastDay()
+	case "t":
+		m.sel = m.clampDay(m.today())
+	case "enter":
+		if d := m.ix.Day(m.sel); d != nil {
+			m.day = d
+			m.listIdx, m.listScroll = 0, 0
+			m.mode = ModeDay
+		}
+	case "y":
+		if d := m.ix.Day(m.sel); d != nil {
+			return m.copy(dayClipboard(d))
+		}
+	}
+	return m, nil
+}
+
+func (m *Model) keySearch(k string, msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch k {
+	case "esc":
+		m.mode = ModeTimeline
+		m.query = ""
+		m.hits = nil
+	case "enter":
+		if ev := m.currentEvent(); ev != nil {
+			m.openDetail(ev, ModeSearch)
+		}
+	case "up", "ctrl+k":
+		m.moveCursor(-1)
+	case "down", "ctrl+j":
+		m.moveCursor(1)
+	case "ctrl+n":
+		m.moveCursor(1)
+	case "ctrl+p":
+		m.moveCursor(-1)
+	case "backspace":
+		m.query = trimLastRune(m.query)
+		m.runSearch()
+	case "ctrl+u":
+		m.query = ""
+		m.runSearch()
+	case "ctrl+y":
+		if ev := m.currentEvent(); ev != nil {
+			return m.copy(ev.Cmd)
+		}
+	case "ctrl+a":
+		m.showAll = !m.showAll
+		m.rebuildHits()
+		m.listIdx, m.listScroll = 0, 0
+	default:
+		if t := printable(msg); t != "" {
+			m.query += t
+			m.runSearch()
+		}
+	}
+	return m, nil
+}
+
+func (m *Model) keyDay(k string) (tea.Model, tea.Cmd) {
+	switch k {
+	case "esc", "q":
+		m.mode = ModeTimeline
+	case "up", "k":
+		m.moveCursor(-1)
+	case "down", "j":
+		m.moveCursor(1)
+	case "g":
+		m.listIdx = 0
+		m.clampScroll()
+	case "G":
+		m.listIdx = len(m.dayEvents()) - 1
+		m.clampScroll()
+	case "enter":
+		if ev := m.currentEvent(); ev != nil {
+			m.openDetail(ev, ModeDay)
+		}
+	case "y":
+		if ev := m.currentEvent(); ev != nil {
+			return m.copy(ev.Cmd)
+		}
+	}
+	return m, nil
+}
+
+func (m *Model) keyDetail(k string) (tea.Model, tea.Cmd) {
+	switch k {
+	case "esc", "q":
+		m.mode = m.detailFrom
+	case "y":
+		if m.detail != nil {
+			return m.copy(m.detail.Cmd)
+		}
+	case "up", "k":
+		if m.detailScroll > 0 {
+			m.detailScroll--
+		}
+	case "down", "j":
+		m.detailScroll++
+	case "n":
+		m.stepDetail(1)
+	case "p":
+		m.stepDetail(-1)
+	case "?":
+		m.from = ModeDetail
+		m.mode = ModeHelp
+	}
+	return m, nil
+}
+
+func (m *Model) stepDetail(dir int) {
+	if m.detail == nil {
+		return
+	}
+	before, after := m.ix.Neighbors(m.detail.ID, 1)
+	var next *analyze.Event
+	if dir > 0 && len(after) > 0 {
+		next = after[0]
+	}
+	if dir < 0 && len(before) > 0 {
+		next = before[0]
+	}
+	if next != nil {
+		m.detail = next
+		m.detailScroll = 0
+	}
+}
+
+func (m *Model) openDetail(ev *analyze.Event, from Mode) {
+	m.detail = ev
+	m.detailFrom = from
+	m.detailScroll = 0
+	m.mode = ModeDetail
+}
+
+func (m *Model) copy(s string) (tea.Model, tea.Cmd) {
+	m.status = "copied to clipboard"
+	m.statusSeq++
+	seq := m.statusSeq
+	return m, tea.Batch(
+		tea.SetClipboard(s),
+		tea.Tick(1800*time.Millisecond, func(time.Time) tea.Msg { return statusMsg{seq} }),
+	)
+}
+
+func (m *Model) shiftDay(d int) {
+	m.sel = m.clampDay(m.sel.AddDate(0, 0, d))
+}
+
+func (m *Model) clampDay(t time.Time) time.Time {
+	t = time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.Local)
+	first, last := m.firstDay(), m.lastDay()
+	if len(m.ix.Days) == 0 {
+		return t
+	}
+	if t.Before(first) {
+		return first
+	}
+	if t.After(last) {
+		return last
+	}
+	return t
+}
+
+func (m *Model) firstDay() time.Time {
+	if len(m.ix.Days) == 0 {
+		return m.today()
+	}
+	return m.ix.Days[0].Date
+}
+
+func (m *Model) lastDay() time.Time {
+	if len(m.ix.Days) == 0 {
+		return m.today()
+	}
+	return m.ix.Days[len(m.ix.Days)-1].Date
+}
+
+func (m *Model) today() time.Time {
+	t := time.Now()
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.Local)
+}
+
+// layoutGrid sizes the heatmap to the current span and terminal width.
+func (m *Model) layoutGrid() {
+	if len(m.ix.Days) == 0 {
+		return
+	}
+	first := m.firstDay()
+	last := m.lastDay()
+	start := monday(first)
+	weeks := int(math.Round(last.Sub(start).Hours()/24))/7 + 1
+	if weeks < 12 {
+		start = start.AddDate(0, 0, -7*(12-weeks))
+		weeks = 12
+	}
+	if weeks > 53 {
+		start = start.AddDate(0, 0, 7*(weeks-53))
+		weeks = 53
+	}
+	m.gridStart = start
+	m.weeks = weeks
+
+	avail := m.w - 4
+	if m.split() {
+		avail = m.leftWidth() - 4
+	}
+	cw := avail / weeks
+	if cw > 4 {
+		cw = 4
+	}
+	if cw < 1 {
+		cw = 1
+	}
+	m.cellW = cw
+}
+
+func (m *Model) split() bool {
+	// A short history gets the full-width daily pulse instead of a split.
+	return m.w >= 112 && m.ix.Span() >= 56
+}
+
+func (m *Model) leftWidth() int {
+	left := m.w / 2
+	if left < 56 {
+		left = 56
+	}
+	if left > 74 {
+		left = 74
+	}
+	return left
+}
+
+func (m *Model) runSearch() {
+	m.rawHits = m.ix.Search(m.query, 400)
+	m.rebuildHits()
+	m.listIdx = 0
+	m.listScroll = 0
+}
+
+// rebuildHits collapses identical commands into one row with a ×N badge,
+// unless the user asked for every occurrence. A wall of `docker ps` is not
+// search results, it is noise.
+func (m *Model) rebuildHits() {
+	m.hitN = map[int64]int{}
+	if m.showAll {
+		m.hits = m.rawHits
+		return
+	}
+	seen := map[string]int{}
+	out := make([]analyze.Hit, 0, len(m.rawHits))
+	for _, h := range m.rawHits {
+		key := analyze.CmdKey(h.Ev.Cmd)
+		if idx, ok := seen[key]; ok {
+			m.hitN[out[idx].Ev.ID]++
+			continue
+		}
+		seen[key] = len(out)
+		out = append(out, h)
+	}
+	m.hits = out
+}
+
+func (m *Model) moveCursor(d int) {
+	n := m.listLen()
+	if n == 0 {
+		return
+	}
+	m.listIdx += d
+	if m.listIdx < 0 {
+		m.listIdx = 0
+	}
+	if m.listIdx >= n {
+		m.listIdx = n - 1
+	}
+	m.clampScroll()
+}
+
+func (m *Model) clampScroll() {
+	h := m.listHeight()
+	if h < 1 {
+		h = 1
+	}
+	if m.listIdx < m.listScroll {
+		m.listScroll = m.listIdx
+	}
+	if m.listIdx >= m.listScroll+h {
+		m.listScroll = m.listIdx - h + 1
+	}
+	if m.listScroll < 0 {
+		m.listScroll = 0
+	}
+}
+
+func (m *Model) listHeight() int {
+	if m.mode == ModeSearch {
+		return m.h - 6
+	}
+	return m.h - 5
+}
+
+func (m *Model) listLen() int {
+	if m.mode == ModeSearch {
+		return len(m.hits)
+	}
+	return len(m.dayEvents())
+}
+
+// dayEvents returns the day's events newest-first.
+func (m *Model) dayEvents() []*analyze.Event {
+	if m.day == nil {
+		return nil
+	}
+	out := make([]*analyze.Event, 0, len(m.day.Events))
+	for i := len(m.day.Events) - 1; i >= 0; i-- {
+		out = append(out, m.day.Events[i])
+	}
+	return out
+}
+
+func (m *Model) currentEvent() *analyze.Event {
+	switch m.mode {
+	case ModeSearch:
+		if m.listIdx >= 0 && m.listIdx < len(m.hits) {
+			return m.hits[m.listIdx].Ev
+		}
+	case ModeDay:
+		evs := m.dayEvents()
+		if m.listIdx >= 0 && m.listIdx < len(evs) {
+			return evs[m.listIdx]
+		}
+	}
+	return nil
+}
+
+func dayClipboard(d *analyze.Day) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "# %s · %d commands\n", d.Date.Format("Mon Jan 2, 2006"), d.Count)
+	for _, e := range d.Events {
+		fmt.Fprintf(&b, "%s  %s\n", e.Time().Format("15:04"), e.Cmd)
+	}
+	return b.String()
+}
+
+func printable(msg tea.KeyPressMsg) string {
+	t := msg.Key().Text
+	if t == "" && msg.String() == "space" {
+		return " "
+	}
+	if t == "" {
+		if r := msg.String(); len([]rune(r)) == 1 {
+			t = r
+		}
+	}
+	for _, r := range t {
+		if r < 0x20 || r == 0x7f {
+			return ""
+		}
+	}
+	return t
+}
+
+func trimLastRune(s string) string {
+	r := []rune(s)
+	if len(r) == 0 {
+		return s
+	}
+	return string(r[:len(r)-1])
+}
+
+func noColor() bool {
+	if os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" {
+		return true
+	}
+	if os.Getenv("CLICOLOR") == "0" {
+		return true
+	}
+	return false
+}
