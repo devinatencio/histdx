@@ -411,3 +411,51 @@ func TestAtuinBackfillMarksExistingRows(t *testing.T) {
 		t.Fatalf("atuin rows after backfill = %d, want 1", n)
 	}
 }
+
+func TestApproxReimportDoesNotDuplicate(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("HISTFILE", "")
+	t.Setenv("BASH_HISTORY", filepath.Join(dir, ".bash_history"))
+	t.Setenv("MCFLY_HISTORY_DB", "")
+	t.Setenv("ATUIN_DB", "")
+	t.Setenv("SHELL", "/bin/bash")
+
+	db, err := store.Open(filepath.Join(dir, "histdx.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	if err := os.WriteFile(filepath.Join(dir, ".bash_history"), []byte("echo one\necho two\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	oldTime := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(filepath.Join(dir, ".bash_history"), oldTime, oldTime); err != nil {
+		t.Fatal(err)
+	}
+	if _, added, err := ImportAll(db, Options{}); err != nil || added != 2 {
+		t.Fatalf("first import = %d, %v", added, err)
+	}
+
+	// New commands append; the mtime moves. The old approximate rows must not
+	// be reinserted with shifted timestamps.
+	f, err := os.OpenFile(filepath.Join(dir, ".bash_history"), os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString("echo three\n"); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	newTime := time.Now()
+	if err := os.Chtimes(filepath.Join(dir, ".bash_history"), newTime, newTime); err != nil {
+		t.Fatal(err)
+	}
+	if _, added, err := ImportAll(db, Options{}); err != nil || added != 1 {
+		t.Fatalf("second import = %d, %v, want 1", added, err)
+	}
+	if n, _ := db.Count(); n != 3 {
+		t.Fatalf("total after reimport = %d, want 3", n)
+	}
+}

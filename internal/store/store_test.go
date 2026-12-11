@@ -198,3 +198,37 @@ func TestApproxEventsRoundTrip(t *testing.T) {
 		t.Fatalf("ApproxCount = %d", n)
 	}
 }
+
+func TestApproxDedupeIgnoresShiftingTimestamps(t *testing.T) {
+	db, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	first := Event{TS: 100, Cmd: "ls", Source: "bash", Approx: true, ApproxOcc: 1}
+	if n, err := db.Insert([]Event{first}); err != nil || n != 1 {
+		t.Fatalf("first insert = %d, %v", n, err)
+	}
+	// A reimport with a newer mtime would shift TS; the occurrence identity
+	// keeps it from becoming a duplicate.
+	shifted := first
+	shifted.TS = 200
+	if n, err := db.Insert([]Event{shifted}); err != nil || n != 0 {
+		t.Fatalf("shifted reimport = %d, %v, want 0", n, err)
+	}
+	second := first
+	second.TS = 201
+	second.ApproxOcc = 2
+	if n, err := db.Insert([]Event{second}); err != nil || n != 1 {
+		t.Fatalf("second occurrence = %d, %v, want 1", n, err)
+	}
+	if n, err := db.ApproxCount(); err != nil || n != 2 {
+		t.Fatalf("approx count = %d, %v", n, err)
+	}
+	if n, err := db.DeleteApprox(); err != nil || n != 2 {
+		t.Fatalf("delete approx = %d, %v", n, err)
+	}
+	if n, _ := db.ApproxCount(); n != 0 {
+		t.Fatalf("approx survived delete: %d", n)
+	}
+}

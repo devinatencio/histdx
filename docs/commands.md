@@ -56,6 +56,8 @@ Typing filters (newest-first, identical commands collapsed), `↑`/`↓` move, `
 
 Imports all sources, reports parsed/kept per source, and ingests the hook spool. `--flat` forces flat files even when a capture hook or Atuin is active. `--file` (or `-f`) merges a JSONL export instead of reading shell sources. `--quiet` suppresses the report; it is what the background service uses.
 
+`--reset-approx` removes events whose timestamps were estimated, then imports flat history once more. Use it after upgrading from a version that created duplicate estimated batches as an untimed history file grew. Commands still present in the flat file come back with one stable occurrence each; commands that have already rolled out of the file cannot be recovered.
+
 ### `histdx service …`
 
 Installs a background importer so a capped shell history cannot roll over before histdx sees it.

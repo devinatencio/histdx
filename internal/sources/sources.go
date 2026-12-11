@@ -428,6 +428,7 @@ func parseZsh(path string) ([]store.Event, int, error) {
 	if err := sc.Err(); err != nil {
 		return nil, read, err
 	}
+	occ := map[string]int{}
 	for i, cmd := range plain {
 		ts := mtime - int64(len(plain)-i)
 		if !validTS(ts) {
@@ -435,6 +436,8 @@ func parseZsh(path string) ([]store.Event, int, error) {
 		}
 		if e, ok := mkEvent(ts, cmd, "", -1, -1, "zsh", ""); ok {
 			e.Approx = true
+			occ[cmd]++
+			e.ApproxOcc = occ[cmd]
 			out = append(out, e)
 		}
 	}
@@ -508,6 +511,7 @@ func parseBash(path string) ([]store.Event, int, error) {
 	}
 	var out []store.Event
 	approxSeen := 0
+	occ := map[string]int{}
 	for _, r := range raw {
 		t := r.ts
 		if r.approx {
@@ -519,6 +523,10 @@ func parseBash(path string) ([]store.Event, int, error) {
 		}
 		if e, ok := mkEvent(t, r.cmd, "", -1, -1, "bash", ""); ok {
 			e.Approx = r.approx
+			if r.approx {
+				occ[r.cmd]++
+				e.ApproxOcc = occ[r.cmd]
+			}
 			out = append(out, e)
 		}
 	}

@@ -2,8 +2,8 @@
 # Build release artifacts for histdx: source tarball, macOS/Linux tarballs,
 # .deb and .rpm packages, and checksums.
 #
-#   ./scripts/release.sh 0.20.3
-#   VERSION=0.20.3 ./scripts/release.sh
+#   ./scripts/release.sh 0.20.4
+#   VERSION=0.20.4 ./scripts/release.sh
 #
 # Requires Go and nfpm (https://nfpm.goreleaser.com).
 set -euo pipefail
@@ -16,7 +16,7 @@ if [[ -z "$VERSION" ]]; then
   VERSION=$(git describe --tags --exact-match 2>/dev/null || true)
   VERSION=${VERSION#v}
 fi
-VERSION=${VERSION:-0.20.3}
+VERSION=${VERSION:-0.20.4}
 VERSION=${VERSION#v}
 
 DIST="$ROOT/dist"

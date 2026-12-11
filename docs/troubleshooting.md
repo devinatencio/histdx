@@ -70,6 +70,14 @@ A command launched by `histdx run` or the TUI **is** recorded, as source `histdx
 
 Bash only writes exact timestamps when `HISTTIMEFORMAT` is set **before** the commands run. histdx does not throw the old commands away: it imports them using the history file's modification time, one second apart in file order, and marks those events as **estimated** (shown in the command detail and counted by `histdx doctor`). They are searchable, but their dates are approximate.
 
+Versions up to 0.20.3 could import the same untimed commands again when the file's mtime moved, creating a second estimated batch. **0.20.4** gives estimated commands a stable occurrence identity, so reimports no longer duplicate. To clean up an existing database:
+
+```sh
+histdx import --reset-approx
+```
+
+This deletes estimated rows and reimports the flat history once. Commands still in the file come back; commands already rolled out cannot be recovered.
+
 Set this for exact new commands:
 
 ```bash

@@ -27,6 +27,10 @@ type Event struct {
 	Redacted   bool
 	Agent      bool // recorded by an AI coding agent, not the user
 	Approx     bool // timestamp estimated (no timestamp in the source history)
+	// ApproxOcc is the 1-based occurrence of this command among estimated
+	// commands in the same source file. It gives flat imports a stable identity
+	// even when the estimated timestamp shifts with the file's mtime.
+	ApproxOcc int
 }
 
 // Time returns the event time in local time.
@@ -549,6 +553,10 @@ func boolInt(b bool) int {
 }
 
 func dedupeKey(e Event) string {
+	if e.Approx && e.ApproxOcc > 0 {
+		h := sha1.Sum([]byte(fmt.Sprintf("approx|%s|%d|%s|%s|%s", e.Source, e.ApproxOcc, e.Cmd, e.CWD, e.Host)))
+		return hex.EncodeToString(h[:])
+	}
 	h := sha1.Sum([]byte(fmt.Sprintf("%s|%d|%s|%s|%s", e.Source, e.TS, e.Cmd, e.CWD, e.Host)))
 	return hex.EncodeToString(h[:])
 }
@@ -600,6 +608,18 @@ func (d *DB) AgentCount() (int, error) {
 	var n int
 	err := d.sql.QueryRow(`SELECT COUNT(*) FROM events WHERE agent = 1`).Scan(&n)
 	return n, err
+}
+
+// DeleteApprox removes every event whose timestamp was estimated. It is used
+// by `histdx import --reset-approx` to rebuild a flat import with stable
+// identities after older versions duplicated shifting estimates.
+func (d *DB) DeleteApprox() (int, error) {
+	res, err := d.sql.Exec(`DELETE FROM events WHERE approx = 1`)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	return int(n), nil
 }
 
 // DeleteSource removes every event from one source and returns the count.

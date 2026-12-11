@@ -703,12 +703,12 @@ func (m *Model) catRow(c catEntry, selected bool, width int) string {
 	name = clip(name, nameW)
 	body := " " + padRight(name, nameW) + " " + right
 	if selected {
-		return m.th.Marker.Render("▌") + m.th.RowSel.Render(clip(body, width-1))
+		return m.th.MarkerMuted.Render("▌") + m.th.RowSel.Render(clip(body, width-1))
 	}
 	if c.label {
-		return " " + m.th.Accent2.Render(padRight(name, nameW)) + " " + m.th.Dim.Render(right)
+		return "  " + m.th.Accent2.Render(padRight(name, nameW)) + " " + m.th.Dim.Render(right)
 	}
-	return " " + m.th.Text.Render(padRight(name, nameW)) + " " + m.th.Dim.Render(right)
+	return "  " + m.th.Text.Render(padRight(name, nameW)) + " " + m.th.Dim.Render(right)
 }
 
 func (m *Model) catDetail(width int) []string {

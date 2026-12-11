@@ -23,7 +23,7 @@ import (
 
 // version is a variable so release builds can set it with -ldflags
 // "-X main.version=...". The value here is the development default.
-var version = "0.20.3"
+var version = "0.20.4"
 
 func main() {
 	args, noAnim := parseFlags(os.Args[1:])
@@ -122,6 +122,7 @@ usage:
   histdx init         install the zsh capture hook (exit code, cwd, duration)
   histdx import       import history from zsh, bash, fish, atuin or mcfly
   histdx import --file history.jsonl   merge a histdx export
+  histdx import --reset-approx        rebuild estimated flat history
   histdx service install   import in the background (launchd/systemd --user)
   histdx service status | uninstall
   histdx export [-o FILE]              write a JSONL export of events and labels
@@ -326,6 +327,7 @@ func printImport(results []sources.Result, added int, firstRun bool, hookN int, 
 func runImport(db *store.DB, args []string) {
 	forceFlat := false
 	quiet := false
+	resetApprox := false
 	file := ""
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -334,6 +336,8 @@ func runImport(db *store.DB, args []string) {
 			forceFlat = true
 		case a == "--quiet" || a == "-q":
 			quiet = true
+		case a == "--reset-approx":
+			resetApprox = true
 		case a == "--file" || a == "-f":
 			if i+1 >= len(args) {
 				fatal("--file needs a path")
@@ -347,6 +351,13 @@ func runImport(db *store.DB, args []string) {
 	if file != "" {
 		runImportFile(db, file)
 		return
+	}
+	if resetApprox {
+		n, err := db.DeleteApprox()
+		if err != nil {
+			fatal("%v", err)
+		}
+		fmt.Printf("%s %d estimated commands\n", good("removed"), n)
 	}
 	if err := importAndReport(db, forceFlat, quiet); err != nil {
 		fatal("%v", err)
