@@ -456,3 +456,27 @@ func TestShowFamilyNewestFirst(t *testing.T) {
 		t.Fatal("family not newest-first")
 	}
 }
+
+func TestRunCompletionIsRecorded(t *testing.T) {
+	called := 0
+	var gotCmd, gotCwd string
+	var gotExit int
+	m := New(Options{
+		Index:  testIndex(),
+		NoAnim: true,
+		RecordRun: func(cmd, cwd string, start time.Time, exit int) error {
+			called++
+			gotCmd, gotCwd, gotExit = cmd, cwd, exit
+			return nil
+		},
+	})
+	m.Update(runDoneMsg{cmd: "echo hi", dir: "/tmp", start: time.Now(), exit: 7, ran: true})
+	if called != 1 || gotCmd != "echo hi" || gotCwd != "/tmp" || gotExit != 7 {
+		t.Fatalf("recorded called=%d cmd=%q cwd=%q exit=%d", called, gotCmd, gotCwd, gotExit)
+	}
+	// A process that never started must not be recorded.
+	m.Update(runDoneMsg{cmd: "never", ran: false, exit: -1})
+	if called != 1 {
+		t.Fatalf("recorded a run that never started (calls=%d)", called)
+	}
+}

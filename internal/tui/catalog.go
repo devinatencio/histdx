@@ -536,12 +536,26 @@ func (m *Model) runCommand(cmd, dir string) tea.Cmd {
 		shell = "/bin/sh"
 	}
 	c := exec.Command(shell, "-lc", cmd)
+	effective := ""
 	if dir != "" {
 		if fi, err := os.Stat(dir); err == nil && fi.IsDir() {
 			c.Dir = dir
+			effective = dir
 		}
 	}
-	return tea.ExecProcess(c, func(err error) tea.Msg { return runDoneMsg{err: err} })
+	start := time.Now()
+	return tea.ExecProcess(c, func(err error) tea.Msg {
+		msg := runDoneMsg{cmd: cmd, dir: effective, start: start, ran: true, err: err}
+		if err != nil {
+			if ee, ok := err.(*exec.ExitError); ok {
+				msg.exit = ee.ExitCode()
+			} else {
+				msg.ran = false
+				msg.exit = -1
+			}
+		}
+		return msg
+	})
 }
 
 func (m *Model) flash(s string) tea.Cmd {

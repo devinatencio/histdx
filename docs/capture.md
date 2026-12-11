@@ -12,6 +12,7 @@
 | bash | yes* | no | no | no | *only if `HISTTIMEFORMAT` was set |
 | fish | yes | no | no | no | YAML-ish history file |
 | McFly | yes | no | no | no | `commands` table |
+| `hist run` / TUI run | yes | yes | yes | yes | commands hist itself launched |
 
 ## Priority and deduplication
 
@@ -61,6 +62,15 @@ The cursor is a byte offset in SQLite, not in the file's memory. A shell holding
 - The spool is created `0600` and chmodded `0600` on ingest.
 
 `hist doctor` shows the active spool, the rotation limit, a pending rotated generation, and how many recent commands have exit codes and cwd.
+
+## Runs launched by hist
+
+`hist run` and the TUI launch commands through a shell, but they are not typed into a shell, so the capture hook would only ever see the wrapper. Instead hist records the child itself: when it exits, an event with source `hist` is inserted containing the assembled command, its exit code, duration and working directory. It goes through the same redaction as everything else.
+
+- The hook skips `hist` invocations (including `./hist` and absolute paths), so there is no duplicate wrapper row.
+- A killed run records `exit = -1` with the elapsed duration.
+- A run that never starts (bad directory, missing shell) records nothing.
+- These events appear in the timeline, sessions, review, search and the catalog's success rate.
 
 ## Atuin
 

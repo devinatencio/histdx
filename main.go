@@ -14,13 +14,14 @@ import (
 
 	"hist/internal/analyze"
 	"hist/internal/capture"
+	"hist/internal/runs"
 	"hist/internal/shellhook"
 	"hist/internal/sources"
 	"hist/internal/store"
 	"hist/internal/tui"
 )
 
-const version = "0.9.0"
+const version = "0.10.0"
 
 func main() {
 	args, noAnim := parseFlags(os.Args[1:])
@@ -40,6 +41,8 @@ func main() {
 		runTUI(db, noAnim)
 	case "import":
 		runImport(db, args[1:])
+	case "export":
+		runExport(db, args[1:])
 	case "doctor":
 		runDoctor(db)
 	case "init":
@@ -101,6 +104,8 @@ usage:
   hist              open the timeline
   hist init         install the zsh capture hook (exit code, cwd, duration)
   hist import       import history from zsh, bash, fish, atuin or mcfly
+  hist import --file history.jsonl   merge a hist export
+  hist export [-o FILE]              write a JSONL export of events and labels
   hist doctor       check how much history you are actually keeping
   hist stats        print a plain-text summary
   hist review       what you did today (--week for the week, --day YYYY-MM-DD)
@@ -148,13 +153,17 @@ func runTUI(db *store.DB, noAnim bool) {
 		return
 	}
 	notes := doctorNotes(db, ix)
-	m := tui.New(tui.Options{
+	opts := tui.Options{
 		Index:  ix,
 		Labels: loadLabels(db),
 		Store:  labelStore{db: db},
 		Doctor: notes,
 		NoAnim: noAnim,
-	})
+		RecordRun: func(cmd, cwd string, start time.Time, exit int) error {
+			return runs.Record(db, cmd, cwd, start, exit)
+		},
+	}
+	m := tui.New(opts)
 	p := tea.NewProgram(m)
 	if _, err := p.Run(); err != nil {
 		fatal("%v", err)
@@ -271,10 +280,25 @@ func printImport(results []sources.Result, added int, firstRun bool, hookN int, 
 
 func runImport(db *store.DB, args []string) {
 	forceFlat := false
-	for _, a := range args {
-		if a == "--flat" {
+	file := ""
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--flat":
 			forceFlat = true
+		case a == "--file" || a == "-f":
+			if i+1 >= len(args) {
+				fatal("--file needs a path")
+			}
+			file = args[i+1]
+			i++
+		case strings.HasPrefix(a, "--file="):
+			file = strings.TrimPrefix(a, "--file=")
 		}
+	}
+	if file != "" {
+		runImportFile(db, file)
+		return
 	}
 	if err := importAndReport(db, forceFlat); err != nil {
 		fatal("%v", err)
@@ -425,7 +449,7 @@ func runDoctor(db *store.DB) {
 			ix.ActiveDays(), float64(len(ix.Events))/float64(max(1, ix.ActiveDays())))
 	}
 	srcs, _ := db.Sources()
-	for _, s := range []string{"zsh", "bash", "fish", "atuin", "mcfly"} {
+	for _, s := range []string{"zsh", "bash", "fish", "atuin", "mcfly", "hist"} {
 		if n, ok := srcs[s]; ok {
 			fmt.Printf("  %-12s %s\n", "source", fmt.Sprintf("%s (%d)", s, n))
 		}

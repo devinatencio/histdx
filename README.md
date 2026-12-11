@@ -29,6 +29,7 @@ hist  ·  2,981 commands  ·  20 active days  ·  Nov 21 → Dec 10
 | **[Sessions](docs/sessions.md)** | Work grouped by project + time gap; retries; day and week reviews you can copy |
 | **[Catalog](docs/catalog.md)** | Command families derived from real use, success rates, curated labels, templates, `{slot}` pickers |
 | **[Capture](docs/capture.md)** | Zero-fork zsh hook, or import Atuin; cwd, exit code, duration for every new command |
+| **[Backup](docs/commands.md)** | JSONL export of events and labels; idempotent re-import |
 | **[Privacy](docs/capture.md#privacy)** | Local SQLite, `0600`, secrets scrubbed at ingest, no telemetry, no network |
 
 ## Quick start
@@ -77,7 +78,7 @@ No hook and no Atuin also works: `hist` imports `~/.zsh_history`, `~/.bash_histo
 
 ## Status
 
-`hist` is a working v0.9 with about 10.7k lines of Go and tests for the import pipeline, redaction, sessions, search, labels, slots, and the TUI flows. It is not a history *recorder* in competition with Atuin: it is the lens. Sync, LLM narration and Windows are deliberate non-features for now — see [Limits](docs/troubleshooting.md#limits).
+`hist` is a working v0.10 with about 10.7k lines of Go and tests for the import pipeline, redaction, sessions, search, labels, slots, and the TUI flows. It is not a history *recorder* in competition with Atuin: it is the lens. Sync, LLM narration and Windows are deliberate non-features for now — see [Limits](docs/troubleshooting.md#limits).
 
 ## Development
 

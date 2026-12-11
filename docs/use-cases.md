@@ -70,6 +70,8 @@ Your history already contains the deploy, the dump, the rollout. Name them.
 3. `r` opens the slot picker with the services and namespaces you have actually used.
 4. `hist run "deploy api" --set service=api --set namespace=prod` in a script.
 
+Runs are recorded as source `hist`, so runbook usage shows up in the timeline, sessions and weekly review, and counts toward the family's success rate.
+
 This is the difference between an alias (a fixed string you must maintain) and a recipe (derived from what you actually run).
 
 ## 7. Understanding your own habits — capture: any

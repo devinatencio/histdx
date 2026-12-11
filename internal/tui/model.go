@@ -32,7 +32,14 @@ const (
 
 type animMsg struct{}
 type statusMsg struct{ seq int }
-type runDoneMsg struct{ err error }
+type runDoneMsg struct {
+	cmd   string
+	dir   string
+	start time.Time
+	exit  int
+	ran   bool
+	err   error
+}
 
 // Label is a user-curated name bound to one command family.
 type Label struct {
@@ -56,6 +63,9 @@ type Options struct {
 	Doctor []string
 	NoAnim bool
 	Title  string // wordmark, defaults to "hist"
+
+	// RecordRun persists a command hist executed, after it finishes.
+	RecordRun func(cmd, cwd string, start time.Time, exit int) error
 }
 
 const animFrames = 18
@@ -137,6 +147,7 @@ type Model struct {
 
 	doctor []string
 	label  string
+	record func(cmd, cwd string, start time.Time, exit int) error
 }
 
 // New builds the model over an index.
@@ -153,6 +164,7 @@ func New(opts Options) *Model {
 		label:    opts.Title,
 		labels:   map[string]Label{},
 		labStore: opts.Store,
+		record:   opts.RecordRun,
 	}
 	for _, l := range opts.Labels {
 		m.labels[l.Signature] = l
@@ -237,8 +249,15 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case runDoneMsg:
+		var recordErr error
+		if msg.ran && m.record != nil {
+			recordErr = m.record(msg.cmd, msg.dir, msg.start, msg.exit)
+		}
 		if msg.err != nil {
 			return m, m.flash("run failed: " + msg.err.Error())
+		}
+		if recordErr != nil {
+			return m, m.flash("finished; could not record: " + recordErr.Error())
 		}
 		return m, m.flash("command finished")
 	case tea.KeyPressMsg:

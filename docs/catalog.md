@@ -122,7 +122,7 @@ hist run --list
 - The child's exit code becomes `hist`'s exit code.
 - `--print` is the scripting primitive: `$(hist run --print deploy)`.
 
-A run launched by `hist` is **not** recorded back into the database. The capture hook only sees commands typed into a shell, and Atuin only sees its own shell integration. If you want a run to count as history, copy it with `ctrl+y` and run it in your shell.
+A run launched by `hist` **is** recorded: after the child exits, hist inserts an event with source `hist` containing the assembled command, its exit code, duration and directory. It is redacted like any other command, appears in the timeline/sessions/review, and counts toward the family's success rate. The hook skips `hist` invocations, so there is no duplicate wrapper row.
 
 ## Orphan labels
 

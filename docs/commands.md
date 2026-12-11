@@ -38,9 +38,21 @@ Installs the zsh capture hook.
 
 Honours `$ZDOTDIR` for locating `.zshrc`. Warns if Atuin is already recording.
 
-### `hist import [--flat]`
+### `hist import [--flat] [--file FILE]`
 
-Imports all sources, reports parsed/kept per source, and ingests the hook spool. `--flat` forces flat files even when a capture hook or Atuin is active.
+Imports all sources, reports parsed/kept per source, and ingests the hook spool. `--flat` forces flat files even when a capture hook or Atuin is active. `--file` (or `-f`) merges a JSONL export instead of reading shell sources.
+
+### `hist export [-o FILE]`
+
+Writes a streaming JSONL export: a header, one object per event, one per label. Output is `0600` when written to a file, and the command reminds you the file contains your history.
+
+```
+{"type":"hist-export","version":1,"exported_at":"..."}
+{"type":"event","ts":1795304618,"cmd":"git status","cwd":"/tmp/a","exit":0,...}
+{"type":"label","name":"deploy","signature":"docker compose up","template":"..."}
+```
+
+Ids and local cursors are not included; re-import is idempotent via the normal dedupe key. Existing labels win over imported ones (the conflicting label is reported as skipped). Commands are re-scrubbed on import as defence in depth.
 
 ### `hist doctor`
 
@@ -91,7 +103,7 @@ Behaviour:
 - Without a TTY, refuses to prompt or confirm; use `--set` and `--yes`.
 - Runs via `$SHELL -lc` in the label's most common directory.
 - Propagates the child's exit code.
-- Does **not** record the run in the database.
+- Records the run as an event with source `hist`: the real command, exit code, duration and cwd, redacted before insertion. A run does not double up with the shell hook, which skips `hist` invocations.
 
 ### `hist capture compact`
 

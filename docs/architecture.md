@@ -5,6 +5,7 @@
 ```
                  ┌─────────────┐
   shell hook ───▶│ capture.log │──┐
+  hist run  ────▶│  runs.Record │  │
   Atuin db  ────▶│  (importer) │  │
   zsh/bash/fish ─▶│  (importer) │  ▼
                  └─────────────┘ ┌──────────────┐   ┌──────────────┐
@@ -42,7 +43,7 @@ labels(
 meta(key PRIMARY KEY, value)
 ```
 
-- `source` is `zsh`, `bash`, `fish`, `atuin`, `mcfly` or `hook`.
+- `source` is `zsh`, `bash`, `fish`, `atuin`, `mcfly`, `hook` or `hist` (a command hist launched).
 - `exit = -1` means unknown; `duration_ms = -1` means unknown.
 - `dedupe` is a hash of source, timestamp, command, cwd, host.
 - `meta` holds the capture offset, rotated offset, flat fingerprint and Atuin row cursor.
@@ -80,6 +81,10 @@ Design rules:
 - No mouse dependency.
 - Width/height are respected at 80×24 and above; footers drop hints rather than truncating, and always keep the way out.
 - Colour is a single accent family; `NO_COLOR` falls back to glyphs.
+
+## Export and import
+
+`hist export` streams a JSONL document: a versioned header, events, labels. Ids and cursors are omitted. `hist import --file` batches events through the same insert rule (so re-import is idempotent) and merges labels additively, with existing signatures/names winning. Commands are re-scrubbed on import.
 
 ## Performance
 

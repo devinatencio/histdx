@@ -7,10 +7,12 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"time"
 
 	xterm "github.com/charmbracelet/x/term"
 
 	"hist/internal/analyze"
+	"hist/internal/runs"
 	"hist/internal/store"
 	"hist/internal/tui"
 )
@@ -167,7 +169,19 @@ func runRun(db *store.DB, args []string) {
 	if dir != "" {
 		fmt.Fprintf(os.Stderr, "     in: %s\n", shortPath(dir))
 	}
-	runShell(command, dir)
+	start := time.Now()
+	code, runErr := runShell(command, dir)
+	if runErr == nil {
+		if err := runs.Record(db, command, dir, start, code); err != nil {
+			fmt.Fprintf(os.Stderr, "hist: could not record run: %v\n", err)
+		}
+	}
+	if runErr != nil {
+		fatal("%v", runErr)
+	}
+	if code != 0 {
+		os.Exit(code)
+	}
 }
 
 func parseSet(sets map[string]string, arg string) error {
@@ -289,7 +303,7 @@ func readLine(reader *bufio.Reader) (string, error) {
 	return strings.TrimSpace(line), nil
 }
 
-func runShell(command, dir string) {
+func runShell(command, dir string) (int, error) {
 	shell := os.Getenv("SHELL")
 	if shell == "" {
 		shell = "/bin/sh"
@@ -301,10 +315,10 @@ func runShell(command, dir string) {
 	c.Stderr = os.Stderr
 	err := c.Run()
 	if err == nil {
-		return
+		return 0, nil
 	}
 	if ee, ok := err.(*exec.ExitError); ok {
-		os.Exit(ee.ExitCode())
+		return ee.ExitCode(), nil
 	}
-	fatal("%v", err)
+	return -1, err
 }

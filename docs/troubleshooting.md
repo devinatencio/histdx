@@ -46,9 +46,9 @@ Search is **newest-first** by default. Press `ctrl+s` for best-match ordering; t
 
 `hist run` does not ask when `--print` is used, since nothing executes.
 
-## Runs don't appear in my history
+## Runs in my history
 
-A command launched by `hist run` or the TUI is a child of `hist`, so the shell hook never sees it. The same is true for Atuin. This is deliberate. If you want the run recorded, copy it with `ctrl+y` and run it in your shell.
+A command launched by `hist run` or the TUI **is** recorded, as source `hist`, with the real command, exit code, duration and cwd. The shell hook skips `hist` invocations (including `./hist`), so you should not see a duplicate wrapper row. If you do, you are running an older hook: re-run `hist init --write` and open a new shell.
 
 ## `No history found`
 
