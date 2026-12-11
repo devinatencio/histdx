@@ -48,7 +48,32 @@ hist demo  ·  catalog  ·  43 families  ·  4 labeled
   rg                                     ×155   94%
 ```
 
-Name a family, give it a template that differs from the raw signature, and it becomes a recipe you can copy or run. A template with `{placeholders}` is blocked from running until you fill it in — the tool never guesses what `{image}` means.
+Name a family, give it a template that differs from the raw signature, and it becomes a recipe you can copy or run.
+
+### Template slots
+
+A template can leave parts open. `{host}`, `{image}`, `{service}` become pickers filled with the values you have actually typed in that family:
+
+```
+hist · fill · ssh
+
+  ssh {host}
+
+▌ host   prod-1  ×75   h/l change
+
+  VALUES
+  › prod-1  ×75
+    staging  ×75
+    web01  ×75
+```
+
+Nothing is configured. `hist` matches the template's literals (`ssh`, the flags, `deploy/`) against the exact commands in the family and collects whatever fills the slots, weighted by how often each command ran. New hosts, images and services show up as you use them.
+
+- `${SHELL}` and single-quoted braces are left alone; `{{` escapes a literal brace, so `awk '{print $1}'` is not a template.
+- Values with spaces are shell-quoted unless the template already quotes the slot.
+- No candidates? Press `e` and type one. `enter` runs it, `ctrl+y` copies it.
+
+A template with slots is never guessed at: you see the assembled command in the same confirmation as every other run.
 
 You do not have to go to the catalog to label something. When you find the command you meant, label it right there: `ctrl+l` on a search result, or `l` on a command's detail screen. The template starts as that exact command — not the family's most common variant — because that is the memory you are trying to keep.
 
@@ -180,6 +205,8 @@ hist label rm "docker compose up"
 | `l` (catalog) | label: name + editable template |
 | `a` (catalog) | show navigation commands too |
 | `y` / `r` | copy / run the selected template |
+| `tab` / `h` `l` (slots) | move between slots / pick a value |
+| `e` (slots) | type a value instead of picking one |
 | `x` (catalog) | remove a label |
 | `n` / `p` | next / previous command (detail) |
 | `y` | copy day or command |
@@ -240,10 +267,9 @@ Without the hook, `hist` checks the flat files on every launch and re-imports on
 
 ## Roadmap
 
-1. **Template slots.** Fill `{image}` / `{service}` from values you have actually used, with a picker, and save the result back as a variant.
-2. **Git branch at capture time.** Read `.git/HEAD` in the hook so sessions know which branch they happened on, without forking.
-3. **Optional narration.** A local 3–4B model that turns one session into three sentences, plus a natural-language → filter compiler. Off the typing path, opt-in, local-only.
-4. **Sync.** Probably never. Atuin already does end-to-end encrypted sync better than a weekend project will; the differentiator is the lens, not the pipe.
+1. **Git branch at capture time.** Read `.git/HEAD` in the hook so sessions know which branch they happened on, without forking.
+2. **Optional narration.** A local 3–4B model that turns one session into three sentences, plus a natural-language → filter compiler. Off the typing path, opt-in, local-only.
+3. **Sync.** Probably never. Atuin already does end-to-end encrypted sync better than a weekend project will; the differentiator is the lens, not the pipe.
 
 ## Limits
 

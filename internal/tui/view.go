@@ -54,6 +54,8 @@ func (m *Model) render() []string {
 		lines = m.viewHelp()
 	case ModeReview:
 		lines = m.viewReview()
+	case ModeSlots:
+		lines = m.viewSlots()
 	case ModeCatalog:
 		lines = m.viewCatalog()
 	case ModeFamily:

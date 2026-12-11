@@ -26,6 +26,7 @@ const (
 	ModeForm
 	ModeConfirm
 	ModeReview
+	ModeSlots
 )
 
 type animMsg struct{}
@@ -112,6 +113,19 @@ type Model struct {
 	review     *analyze.Review
 	reviewWeek bool
 	reviewBack Mode
+
+	slotTpl   *analyze.Template
+	slotCmd   string
+	slotSig   string
+	slotDir   string
+	slotNames []string
+	slotVals  map[string]string
+	slotCands map[string][]analyze.Candidate
+	slotIdx   int
+	slotEdit  bool
+	slotInput []rune
+	slotCur   int
+	slotBack  Mode
 
 	doctor []string
 	label  string
@@ -240,6 +254,8 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.keyDetail(k)
 	case ModeReview:
 		return m.keyReview(k)
+	case ModeSlots:
+		return m.keySlots(k, msg)
 	case ModeCatalog:
 		return m.keyCatalog(k, msg)
 	case ModeFamily:
@@ -493,7 +509,7 @@ func (m *Model) keyDetail(k string) (tea.Model, tea.Cmd) {
 		m.stepDetail(-1)
 	case "r":
 		if m.detail != nil {
-			return m.askRun(m.detail.Cmd, m.detail.CWD)
+			return m.askRun(m.detail.Cmd, m.detail.CWD, analyze.Family(m.detail.Cmd))
 		}
 	case "l":
 		m.openFormFor(m.detail, ModeDetail)

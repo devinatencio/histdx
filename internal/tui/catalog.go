@@ -254,13 +254,20 @@ func originName(mode Mode) string {
 	}
 }
 
-func (m *Model) askRun(cmd, dir string) (tea.Model, tea.Cmd) {
+// askRun is the single entry point for executing a command. Templates with
+// {slots} go through the picker first; everything else goes straight to the
+// confirmation.
+func (m *Model) askRun(cmd, dir, sig string) (tea.Model, tea.Cmd) {
 	if cmd == "" {
 		return m, m.flash("nothing to run")
 	}
-	if strings.Contains(cmd, "{") {
-		return m, m.flash("template has {placeholders} — y copies it for editing")
+	if tpl, err := analyze.CompileTemplate(cmd); err == nil && len(tpl.Slots) > 0 {
+		return m.openSlots(cmd, sig, tpl, dir)
 	}
+	return m.confirmRun(cmd, dir)
+}
+
+func (m *Model) confirmRun(cmd, dir string) (tea.Model, tea.Cmd) {
 	m.confirm = &confirmBox{kind: confirmRun, cmd: cmd, dir: dir, from: m.mode}
 	m.mode = ModeConfirm
 	return m, nil
@@ -336,7 +343,7 @@ func (m *Model) keyCatalog(k string, msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			if c.cl != nil {
 				dir = c.cl.TopCWD
 			}
-			return m.askRun(c.tpl, dir)
+			return m.askRun(c.tpl, dir, c.sig)
 		}
 	case "l", "e":
 		m.openForm()
@@ -384,7 +391,7 @@ func (m *Model) keyFamily(k string) (tea.Model, tea.Cmd) {
 		}
 	case "r":
 		if ev := m.currentEvent(); ev != nil {
-			return m.askRun(ev.Cmd, ev.CWD)
+			return m.askRun(ev.Cmd, ev.CWD, analyze.Family(ev.Cmd))
 		}
 	case "l":
 		if ev := m.currentEvent(); ev != nil {
@@ -886,7 +893,7 @@ func (m *Model) ShowRunConfirm(sig string) {
 		if c.cl != nil {
 			dir = c.cl.TopCWD
 		}
-		m.askRun(c.tpl, dir)
+		m.askRun(c.tpl, dir, c.sig)
 	}
 }
 

@@ -145,20 +145,6 @@ func TestCatalogRunRequiresConfirmation(t *testing.T) {
 	}
 }
 
-func TestCatalogBlocksTemplatePlaceholders(t *testing.T) {
-	m := newTestModel(nil)
-	m.ShowCatalog()
-	if _, cmd := m.askRun("docker run {image}", ""); cmd == nil {
-		t.Fatal("expected a status command")
-	}
-	if m.mode == ModeConfirm {
-		t.Fatal("placeholder template should not open a run confirm")
-	}
-	if m.status == "" {
-		t.Fatal("expected a status message")
-	}
-}
-
 func TestFamilyListAndDetail(t *testing.T) {
 	m := newTestModel(nil)
 	m.ShowCatalog()

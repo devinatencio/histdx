@@ -44,6 +44,7 @@ func demoLabels() []tui.Label {
 		{Name: "deploy api", Signature: "kubectl rollout restart", Template: "kubectl rollout restart deploy/api -n prod"},
 		{Name: "sync", Signature: "git pull", Template: "git pull --rebase"},
 		{Name: "ship", Signature: "make build", Template: "make build && make test"},
+		{Name: "ssh host", Signature: "ssh", Template: "ssh {host}"},
 	}
 }
 
@@ -227,6 +228,9 @@ func writingDocs(r *rand.Rand) []string {
 
 func infraLoop(r *rand.Rand) []string {
 	return []string{
+		"ssh prod-1",
+		"ssh staging",
+		"ssh web01",
 		"terraform plan -var-file=prod.tfvars",
 		"terraform apply -var-file=prod.tfvars",
 		"ssh prod-1 systemctl status vespid",
