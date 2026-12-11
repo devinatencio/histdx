@@ -50,9 +50,9 @@ Linux from the release page:
 
 ```sh
 # Debian / Ubuntu
-sudo dpkg -i histdx_0.20.7-1_amd64.deb
+sudo dpkg -i histdx_0.20.8-1_amd64.deb
 # Fedora / RHEL / AlmaLinux
-sudo rpm -i histdx-0.20.7-1.x86_64.rpm
+sudo rpm -i histdx-0.20.8-1.x86_64.rpm
 ```
 
 `arm64` packages are published alongside `amd64`. The packages install the
@@ -177,7 +177,7 @@ Release artifacts are built by `scripts/release.sh` (also run from the tag
 workflow in `.github/workflows/release.yml`):
 
 ```sh
-make release VERSION=0.20.7
+make release VERSION=0.20.8
 ```
 
 It writes to `dist/`:
@@ -194,7 +194,7 @@ After the release workflow publishes the source tarball, refresh the formula's
 URL and checksum with:
 
 ```sh
-./scripts/update-homebrew.sh 0.20.7
+./scripts/update-homebrew.sh 0.20.8
 ```
 
 Then commit and push the tap.

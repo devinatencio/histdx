@@ -23,7 +23,7 @@ import (
 
 // version is a variable so release builds can set it with -ldflags
 // "-X main.version=...". The value here is the development default.
-var version = "0.20.7"
+var version = "0.20.8"
 
 func main() {
 	args, noAnim := parseFlags(os.Args[1:])
@@ -647,8 +647,10 @@ func runDoctor(db *store.DB) {
 		}
 	} else if srcs["atuin"] > 0 {
 		fmt.Printf("  %-12s %s\n", "hook", dim("off")+" · atuin is capturing")
-	} else {
+	} else if sh.Name == "zsh" {
 		fmt.Printf("  %-12s %s\n", "hook", warn("off")+" · run `histdx init`")
+	} else {
+		fmt.Printf("  %-12s %s\n", "hook", warn("off")+" · install Atuin (histdx init is zsh-only)")
 	}
 	if hookOn || spoolSize > 0 || hookN > 0 || hasOld {
 		fmt.Printf("  %-12s %s (%s · rotates at %s)\n", "spool",
@@ -695,7 +697,11 @@ func runDoctor(db *store.DB) {
 		issues = append(issues, "bash history has no timestamps; add HISTTIMEFORMAT='%s' (existing lines cannot be placed on the timeline).")
 	}
 	if _, ok := srcs["atuin"]; !ok && hookN == 0 {
-		issues = append(issues, "no exit codes, cwd or durations — run `histdx init` (or install atuin).")
+		if sh.Name == "zsh" {
+			issues = append(issues, "no exit codes, cwd or durations — run `histdx init` (or install atuin).")
+		} else {
+			issues = append(issues, "no exit codes, cwd or durations — install Atuin (histdx init is zsh-only).")
+		}
 	}
 	if n, ok := srcs["atuin"]; ok && n > 0 && hookOn {
 		issues = append(issues, "capture hook and atuin are both recording — commands will duplicate; keep one (`histdx init --remove` drops the hook).")
@@ -1180,7 +1186,11 @@ func doctorNotes(db *store.DB, ix *analyze.Index) []string {
 			out = append(out, "capture installed — open a new shell to start recording")
 		}
 	} else if _, ok := srcs["atuin"]; !ok {
-		out = append(out, "capture off — run `histdx init` for exit codes and cwd")
+		if sh.Name == "zsh" {
+			out = append(out, "capture off — run `histdx init` for exit codes and cwd")
+		} else {
+			out = append(out, "capture off — install Atuin for cwd, exit codes and duration")
+		}
 	}
 	if ix.Redacted > 0 {
 		out = append(out, fmt.Sprintf("%d commands had secrets scrubbed at capture", ix.Redacted))

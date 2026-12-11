@@ -18,9 +18,9 @@ Linux from the release page (use `arm64` on ARM):
 
 ```sh
 # Debian / Ubuntu
-sudo dpkg -i histdx_0.20.7-1_amd64.deb
+sudo dpkg -i histdx_0.20.8-1_amd64.deb
 # Fedora / RHEL / AlmaLinux
-sudo rpm -i histdx-0.20.7-1.x86_64.rpm
+sudo rpm -i histdx-0.20.8-1.x86_64.rpm
 ```
 
 From source:

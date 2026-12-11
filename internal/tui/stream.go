@@ -187,7 +187,7 @@ func (m *Model) viewStream() []string {
 			lines = append(lines, m.streamLine(r.s, i == m.streamRow, showProject))
 		}
 		if !showProject {
-			lines = append(lines, "", "  "+th.Faint.Render("no directory context — `histdx init` records cwd, exit and duration"))
+			lines = append(lines, "", "  "+th.Faint.Render("no directory context — Atuin records cwd, exit and duration (or use zsh with histdx init)"))
 		}
 	}
 

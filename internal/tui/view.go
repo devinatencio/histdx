@@ -714,7 +714,7 @@ func (m *Model) viewDay() []string {
 			lines = append(lines, m.sessionSub(sessions[i], m.w, showProject))
 		}
 		if !showProject {
-			lines = append(lines, "", "  "+m.th.Faint.Render("no directory context — `histdx init` records cwd, exit and duration"))
+			lines = append(lines, "", "  "+m.th.Faint.Render("no directory context — Atuin records cwd, exit and duration (or use zsh with histdx init)"))
 		}
 	}
 
