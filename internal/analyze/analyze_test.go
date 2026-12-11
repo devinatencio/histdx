@@ -72,6 +72,21 @@ func TestSearchRankingAndDedupe(t *testing.T) {
 		t.Fatal("fuzzy fallback produced nothing for an abbreviation")
 	}
 
+	// Exact matches must always beat fuzzy ones, even when the fuzzy score is
+	// numerically larger (the scales are unrelated).
+	base2 := time.Now().Add(-time.Hour).Unix()
+	ix2 := Build([]store.Event{
+		ev(1, base2, "docker exec -it almalinux-rpm bash", "", 0),
+		ev(2, base2+1, "docker ps", "", 0),
+	})
+	ranked := ix2.Search("docker ps", 5)
+	if len(ranked) < 2 {
+		t.Fatalf("expected 2 hits, got %d", len(ranked))
+	}
+	if ranked[0].Ev.Cmd != "docker ps" {
+		t.Fatalf("top hit = %q, want the exact match", ranked[0].Ev.Cmd)
+	}
+
 	// Neighbours.
 	before, after := ix.Neighbors(3, 1)
 	if len(before) != 1 || before[0].ID != 2 {

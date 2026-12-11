@@ -50,6 +50,8 @@ hist demo  ·  catalog  ·  43 families  ·  4 labeled
 
 Name a family, give it a template that differs from the raw signature, and it becomes a recipe you can copy or run. A template with `{placeholders}` is blocked from running until you fill it in — the tool never guesses what `{image}` means.
 
+You do not have to go to the catalog to label something. When you find the command you meant, label it right there: `ctrl+l` on a search result, or `l` on a command's detail screen. The template starts as that exact command — not the family's most common variant — because that is the memory you are trying to keep.
+
 ## Install
 
 ```sh
@@ -90,6 +92,8 @@ hist label rm "docker compose up"
 | `enter` | open the day's commands |
 | `/` | search everything |
 | `enter` (search) | open a command |
+| `ctrl+l` (search) | label the selected command |
+| `l` (detail / day / family) | label the selected command |
 | `ctrl+a` (search) | toggle unique / every occurrence |
 | `c` | open the catalog |
 | `enter` (catalog) | the family's commands |

@@ -38,6 +38,8 @@ type confirmBox struct {
 
 type labelForm struct {
 	sig      string
+	from     Mode
+	origin   string
 	fields   [2][]rune
 	cursors  [2]int
 	field    int
@@ -198,7 +200,7 @@ func (m *Model) openForm() {
 	if c == nil {
 		return
 	}
-	f := &labelForm{sig: c.sig, existing: c.label}
+	f := &labelForm{sig: c.sig, from: ModeCatalog, origin: "catalog"}
 	name := c.name
 	if !c.label {
 		name = c.sig
@@ -213,6 +215,42 @@ func (m *Model) openForm() {
 	f.cursors[1] = len(f.fields[1])
 	m.form = f
 	m.mode = ModeForm
+}
+
+// openFormFor starts a label from a specific command, wherever you found it.
+// The template is that exact command; the family is derived from it.
+func (m *Model) openFormFor(ev *analyze.Event, from Mode) {
+	if ev == nil {
+		return
+	}
+	sig := analyze.Family(ev.Cmd)
+	f := &labelForm{sig: sig, from: from, origin: originName(from)}
+	name := sig
+	if l, ok := m.labels[sig]; ok {
+		name = l.Name
+		f.existing = true
+	}
+	f.fields[0] = []rune(name)
+	f.fields[1] = []rune(ev.Cmd)
+	f.cursors[0] = len(f.fields[0])
+	f.cursors[1] = len(f.fields[1])
+	m.form = f
+	m.mode = ModeForm
+}
+
+func originName(mode Mode) string {
+	switch mode {
+	case ModeSearch:
+		return "search"
+	case ModeDetail:
+		return "detail"
+	case ModeFamily:
+		return "family"
+	case ModeDay:
+		return "day"
+	default:
+		return "catalog"
+	}
 }
 
 func (m *Model) askRun(cmd, dir string) (tea.Model, tea.Cmd) {
@@ -343,6 +381,10 @@ func (m *Model) keyFamily(k string) (tea.Model, tea.Cmd) {
 		if ev := m.currentEvent(); ev != nil {
 			return m.askRun(ev.Cmd, ev.CWD)
 		}
+	case "l":
+		if ev := m.currentEvent(); ev != nil {
+			m.openFormFor(ev, ModeFamily)
+		}
 	case "?":
 		m.from = ModeFamily
 		m.mode = ModeHelp
@@ -359,7 +401,7 @@ func (m *Model) keyForm(k string, msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch k {
 	case "esc":
 		m.form = nil
-		m.mode = ModeCatalog
+		m.mode = f.from
 	case "tab", "shift+tab", "down", "up":
 		f.field = (f.field + 1) % 2
 		f.err = ""
@@ -411,11 +453,18 @@ func (m *Model) saveForm() (tea.Model, tea.Cmd) {
 		}
 	}
 	m.labels[f.sig] = Label{Name: name, Signature: f.sig, Template: tpl, CreatedAt: time.Now().Unix()}
+	from := f.from
 	m.form = nil
-	m.mode = ModeCatalog
 	m.buildCatalog()
-	m.selectSig(f.sig)
-	return m, m.flash("saved label")
+	if from == ModeCatalog {
+		m.mode = ModeCatalog
+		m.selectSig(f.sig)
+	} else if from == ModeDetail && m.detail == nil {
+		m.mode = ModeCatalog
+	} else {
+		m.mode = from
+	}
+	return m, m.flash("saved ★ " + name)
 }
 
 func (m *Model) selectSig(sig string) {
@@ -672,6 +721,7 @@ func (m *Model) viewFamily() []string {
 		key("enter"), "details",
 		key("y"), "copy",
 		key("r"), "run",
+		key("l"), "label",
 		key("esc"), "back",
 	))
 	return lines
@@ -683,9 +733,16 @@ func (m *Model) viewForm() []string {
 		return m.viewCatalog()
 	}
 	th := m.th
-	lines := []string{m.header("label", clip(f.sig, m.w-30)), ""}
-	lines = append(lines, "  "+th.Text.Render("Name this command family, then make the template yours."))
+	lines := []string{m.header("label", clip(f.sig, m.w-30), "from "+f.origin), ""}
+	if f.origin == "catalog" {
+		lines = append(lines, "  "+th.Text.Render("Name this command family, then make the template yours."))
+	} else {
+		lines = append(lines, "  "+th.Text.Render("Template starts as the command you picked."))
+	}
 	lines = append(lines, "  "+th.Dim.Render("The template is what gets copied or run. It can differ from the signature."))
+	if f.existing {
+		lines = append(lines, "  "+th.Warn.Render("this family is already labeled — saving replaces its template"))
+	}
 	lines = append(lines, "")
 
 	names := [2]string{"name", "template"}
@@ -825,6 +882,16 @@ func (m *Model) ShowRunConfirm(sig string) {
 			dir = c.cl.TopCWD
 		}
 		m.askRun(c.tpl, dir)
+	}
+}
+
+// ShowLabelFromQuery is a snapshot helper: search, then label the top result.
+func (m *Model) ShowLabelFromQuery(q string) {
+	m.mode = ModeSearch
+	m.query = q
+	m.runSearch()
+	if ev := m.currentEvent(); ev != nil {
+		m.openFormFor(ev, ModeSearch)
 	}
 }
 

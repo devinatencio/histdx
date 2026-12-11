@@ -246,36 +246,42 @@ func (ix *Index) Search(q string, limit int) []Hit {
 		matched[e.ID] = true
 	}
 
-	// Fuzzy fallback for skips and abbreviations ("dkr" -> docker), only when
-	// exact matching came up short.
-	if len(tokens) > 0 && len(hits) < 8 && len(q) >= 3 {
-		corpus := make([]string, len(ix.Events))
-		for i, e := range ix.Events {
-			corpus[i] = e.Lower
-		}
-		for _, m := range fuzzy.Find(q, corpus) {
-			e := ix.Events[m.Index]
-			if matched[e.ID] {
-				continue
-			}
-			hits = append(hits, Hit{Ev: e, Score: 40 + m.Score})
-			matched[e.ID] = true
-			if len(hits) >= limit*3 {
-				break
-			}
-		}
-	}
-
 	sort.SliceStable(hits, func(i, j int) bool {
 		if hits[i].Score != hits[j].Score {
 			return hits[i].Score > hits[j].Score
 		}
 		return hits[i].Ev.TS > hits[j].Ev.TS
 	})
-	if len(hits) > limit {
-		hits = hits[:limit]
+
+	// Fuzzy fallback for skips and abbreviations ("dkr" -> docker). Only used
+	// when exact matching came up short, and always ranked *below* any exact
+	// match: the two scoring scales are not comparable.
+	out := hits
+	if len(tokens) > 0 && len(hits) < 8 && len(q) >= 3 {
+		corpus := make([]string, len(ix.Events))
+		for i, e := range ix.Events {
+			corpus[i] = e.Lower
+		}
+		var extra []Hit
+		for _, m := range fuzzy.Find(q, corpus) {
+			e := ix.Events[m.Index]
+			if matched[e.ID] {
+				continue
+			}
+			extra = append(extra, Hit{Ev: e, Score: m.Score})
+			matched[e.ID] = true
+			if len(extra) >= limit {
+				break
+			}
+		}
+		sort.SliceStable(extra, func(i, j int) bool { return extra[i].Score > extra[j].Score })
+		out = append(out, extra...)
 	}
-	return hits
+
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out
 }
 
 // CmdStats summarizes how often one exact command has been used.

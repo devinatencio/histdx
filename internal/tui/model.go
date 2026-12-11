@@ -321,6 +321,10 @@ func (m *Model) keySearch(k string, msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if ev := m.currentEvent(); ev != nil {
 			return m.copy(ev.Cmd)
 		}
+	case "ctrl+l":
+		if ev := m.currentEvent(); ev != nil {
+			m.openFormFor(ev, ModeSearch)
+		}
 	case "ctrl+a":
 		m.showAll = !m.showAll
 		m.rebuildHits()
@@ -356,6 +360,10 @@ func (m *Model) keyDay(k string) (tea.Model, tea.Cmd) {
 		if ev := m.currentEvent(); ev != nil {
 			return m.copy(ev.Cmd)
 		}
+	case "l":
+		if ev := m.currentEvent(); ev != nil {
+			m.openFormFor(ev, ModeDay)
+		}
 	}
 	return m, nil
 }
@@ -382,6 +390,8 @@ func (m *Model) keyDetail(k string) (tea.Model, tea.Cmd) {
 		if m.detail != nil {
 			return m.askRun(m.detail.Cmd, m.detail.CWD)
 		}
+	case "l":
+		m.openFormFor(m.detail, ModeDetail)
 	case "?":
 		m.from = ModeDetail
 		m.mode = ModeHelp

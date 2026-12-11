@@ -121,7 +121,7 @@ func (m *Model) viewTimeline() []string {
 		lines = append(lines, m.dayPanelWide()...)
 	}
 
-	for len(lines) < m.h-2 {
+	for len(lines) < m.h-1 {
 		lines = append(lines, "")
 	}
 	lines = append(lines, m.footer(
@@ -594,13 +594,16 @@ func (m *Model) viewSearch() []string {
 		lines = append(lines, m.searchRows(h)...)
 	}
 
-	lines = append(lines, "")
 	count := fmt.Sprintf("%d matches", len(m.hits))
 	if m.query == "" {
 		count = ""
 	}
+	for len(lines) < m.h-1 {
+		lines = append(lines, "")
+	}
 	lines = append(lines, m.footerWith(count,
 		key("enter"), "open",
+		key("ctrl+l"), "label",
 		key("ctrl+y"), "copy",
 		key("ctrl+a"), "all/unique",
 		key("esc"), "back",
@@ -643,13 +646,14 @@ func (m *Model) viewDay() []string {
 	for i := m.listScroll; i < end; i++ {
 		lines = append(lines, m.rowLine(evs[i], i == m.listIdx, false, m.w, 1))
 	}
-	for len(lines) < m.h-2 {
+	for len(lines) < m.h-1 {
 		lines = append(lines, "")
 	}
 	lines = append(lines, m.footer(
 		key("j/k"), "move",
 		key("enter"), "details",
 		key("y"), "copy",
+		key("l"), "label",
 		key("esc"), "back",
 	))
 	return lines
@@ -810,11 +814,13 @@ func (m *Model) viewDetail() []string {
 		lines = append(lines[:1], lines[1+m.detailScroll:]...)
 	}
 
-	for len(lines) < m.h-2 {
+	for len(lines) < m.h-1 {
 		lines = append(lines, "")
 	}
 	lines = append(lines, m.footer(
 		key("y"), "copy",
+		key("r"), "run",
+		key("l"), "label",
 		key("n/p"), "next/prev",
 		key("j/k"), "scroll",
 		key("esc"), "back",
@@ -834,6 +840,7 @@ func (m *Model) viewHelp() []string {
 		{"t", "jump to today"},
 		{"enter", "open the day's commands"},
 		{"/", "search everything"},
+		{"ctrl+l", "label the selected command (search)"},
 		{"c", "catalog: everything you can do"},
 		{"y", "copy day / command"},
 		{"n p", "next / previous command (detail)"},
@@ -854,7 +861,7 @@ func (m *Model) viewHelp() []string {
 			lines = append(lines, "  "+th.Dim.Render("· "+d))
 		}
 	}
-	for len(lines) < m.h-2 {
+	for len(lines) < m.h-1 {
 		lines = append(lines, "")
 	}
 	lines = append(lines, m.footer(key("esc"), "close"))

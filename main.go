@@ -389,12 +389,18 @@ func runSnapshot(db *store.DB, args []string) {
 	family := ""
 	labelSig := ""
 	runSig := ""
+	labelFrom := ""
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
 		case "--demo":
 			demo = true
 		case "--catalog":
 			catalog = true
+		case "--label-from":
+			if i+1 < len(args) {
+				labelFrom = args[i+1]
+				i++
+			}
 		case "--label":
 			if i+1 < len(args) {
 				labelSig = args[i+1]
@@ -464,6 +470,9 @@ func runSnapshot(db *store.DB, args []string) {
 	}
 	if runSig != "" {
 		m.ShowRunConfirm(runSig)
+	}
+	if labelFrom != "" {
+		m.ShowLabelFromQuery(labelFrom)
 	}
 	if open != "" {
 		if hits := ix.Search(open, 1); len(hits) > 0 {

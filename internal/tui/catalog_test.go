@@ -182,6 +182,87 @@ func TestFamilyListAndDetail(t *testing.T) {
 	}
 }
 
+func TestLabelFromSearchResult(t *testing.T) {
+	m := newTestModel(nil)
+	m.mode = ModeSearch
+	m.query = "docker compose up api"
+	m.runSearch()
+
+	idx := -1
+	for i, h := range m.hits {
+		if h.Ev.Cmd == "docker compose up api" {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		t.Fatalf("api variant not in results: %+v", m.hits)
+	}
+	m.listIdx = idx
+
+	m.keySearch("ctrl+l", tea.KeyPressMsg{})
+	if m.mode != ModeForm {
+		t.Fatalf("mode = %v, want form", m.mode)
+	}
+	if m.form.sig != "docker compose up" {
+		t.Fatalf("family = %q", m.form.sig)
+	}
+	if got := string(m.form.fields[1]); got != "docker compose up api" {
+		t.Fatalf("template = %q, want the selected command, not the top variant", got)
+	}
+
+	m.keyForm("enter", tea.KeyPressMsg{})
+	if m.mode != ModeSearch {
+		t.Fatalf("after save mode = %v, want search", m.mode)
+	}
+	if got := m.labels["docker compose up"].Template; got != "docker compose up api" {
+		t.Fatalf("saved template = %q", got)
+	}
+}
+
+func TestLabelFromDetailEscapesBackToDetail(t *testing.T) {
+	m := newTestModel(nil)
+	ev := testIndex().Events[0]
+	m.openDetail(ev, ModeSearch)
+	m.keyDetail("l")
+	if m.mode != ModeForm {
+		t.Fatalf("mode = %v, want form", m.mode)
+	}
+	if m.form.from != ModeDetail {
+		t.Fatalf("form.from = %v, want detail", m.form.from)
+	}
+	m.keyForm("esc", tea.KeyPressMsg{})
+	if m.mode != ModeDetail {
+		t.Fatalf("mode = %v, want detail", m.mode)
+	}
+}
+
+func TestLabelFromSearchKeepsExistingName(t *testing.T) {
+	m := newTestModel(nil)
+	m.labels["docker compose up"] = Label{Name: "dev stack", Signature: "docker compose up", Template: "docker compose up -d"}
+	m.mode = ModeSearch
+	m.query = "docker compose up api"
+	m.runSearch()
+	for i, h := range m.hits {
+		if h.Ev.Cmd == "docker compose up api" {
+			m.listIdx = i
+			break
+		}
+	}
+	m.keySearch("ctrl+l", tea.KeyPressMsg{})
+
+	if got := string(m.form.fields[0]); got != "dev stack" {
+		t.Fatalf("name = %q, want existing label", got)
+	}
+	if !m.form.existing {
+		t.Fatal("form should know it is editing an existing label")
+	}
+	// The template still follows the command the user acted on.
+	if got := string(m.form.fields[1]); got != "docker compose up api" {
+		t.Fatalf("template = %q", got)
+	}
+}
+
 func TestFamilyClustering(t *testing.T) {
 	cases := map[string]string{
 		"docker compose up -d":                       "docker compose up",
