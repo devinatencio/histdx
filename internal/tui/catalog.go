@@ -190,6 +190,7 @@ func (m *Model) openFamily() {
 		return
 	}
 	m.fam = m.ix.EventsFor(c.sig)
+	m.famNewest = true
 	m.famTitle = c.name
 	m.listBack = ModeCatalog
 	m.listIdx, m.listScroll = 0, 0
@@ -397,6 +398,12 @@ func (m *Model) keyFamily(k string) (tea.Model, tea.Cmd) {
 		if ev := m.currentEvent(); ev != nil {
 			m.openFormFor(ev, ModeFamily)
 		}
+	case "o":
+		for i, j := 0, len(m.fam)-1; i < j; i, j = i+1, j-1 {
+			m.fam[i], m.fam[j] = m.fam[j], m.fam[i]
+		}
+		m.famNewest = !m.famNewest
+		m.listIdx, m.listScroll = 0, 0
 	case "?":
 		m.from = ModeFamily
 		m.mode = ModeHelp
@@ -714,7 +721,11 @@ func (m *Model) viewFamily() []string {
 	if title == "" {
 		title = "family"
 	}
-	lines := []string{m.header(title, fmt.Sprintf("%d commands", len(m.fam))), ""}
+	order := "newest first"
+	if !m.famNewest {
+		order = "oldest first"
+	}
+	lines := []string{m.header(title, analyze.Plural(len(m.fam), "command"), order), ""}
 	if len(m.fam) == 0 {
 		lines = append(lines, th.Dim.Render("no commands in this family"))
 	}
@@ -734,6 +745,7 @@ func (m *Model) viewFamily() []string {
 		key("y"), "copy",
 		key("r"), "run",
 		key("l"), "label",
+		key("o"), "order",
 		key("esc"), "back",
 	))
 	return lines
@@ -915,9 +927,18 @@ func (m *Model) ShowReview(week bool) {
 	m.mode = ModeReview
 }
 
+func reverseEvents(in []*analyze.Event) []*analyze.Event {
+	out := make([]*analyze.Event, len(in))
+	for i, e := range in {
+		out[len(in)-1-i] = e
+	}
+	return out
+}
+
 // ShowFamily opens one family's command list (snapshot/testing).
 func (m *Model) ShowFamily(sig string) {
 	m.fam = m.ix.EventsFor(sig)
+	m.famNewest = true
 	m.famTitle = sig
 	if l, ok := m.labels[sig]; ok {
 		m.famTitle = l.Name

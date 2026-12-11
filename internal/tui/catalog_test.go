@@ -402,3 +402,57 @@ func TestStreamFlow(t *testing.T) {
 		t.Fatalf("mode = %v, want timeline", m.mode)
 	}
 }
+
+func TestFamilyOrderToggle(t *testing.T) {
+	m := newTestModel(nil)
+	m.mode = ModeCatalog
+	m.catIdx = findCat(m, "docker compose up")
+	m.keyCatalog("enter", tea.KeyPressMsg{})
+	if m.mode != ModeFamily {
+		t.Fatalf("mode = %v, want family", m.mode)
+	}
+	if !m.famNewest {
+		t.Fatal("famNewest should default to true")
+	}
+	if len(m.fam) < 3 {
+		t.Fatalf("fam len = %d, want >= 3", len(m.fam))
+	}
+	// Newest first means the most recent event is at index 0.
+	// In test data, docker compose up -d runs at base+0 and base+60,
+	// docker compose up api runs at base+120 (newest).
+	if m.fam[0].TS <= m.fam[len(m.fam)-1].TS {
+		t.Fatalf("family not newest-first: first=%d last=%d", m.fam[0].TS, m.fam[len(m.fam)-1].TS)
+	}
+
+	// Toggle order with 'o'
+	m.keyFamily("o")
+	if m.famNewest {
+		t.Fatal("famNewest should be false after toggle")
+	}
+	if m.fam[0].TS >= m.fam[len(m.fam)-1].TS {
+		t.Fatalf("family not oldest-first: first=%d last=%d", m.fam[0].TS, m.fam[len(m.fam)-1].TS)
+	}
+
+	// Toggle back
+	m.keyFamily("o")
+	if !m.famNewest {
+		t.Fatal("famNewest should be true after second toggle")
+	}
+}
+
+func TestShowFamilyNewestFirst(t *testing.T) {
+	m := newTestModel(nil)
+	m.ShowFamily("docker compose up")
+	if m.mode != ModeFamily {
+		t.Fatalf("mode = %v", m.mode)
+	}
+	if !m.famNewest {
+		t.Fatal("ShowFamily should set newest-first")
+	}
+	if len(m.fam) < 1 {
+		t.Fatal("no family events")
+	}
+	if m.fam[0].TS < m.fam[len(m.fam)-1].TS {
+		t.Fatal("family not newest-first")
+	}
+}

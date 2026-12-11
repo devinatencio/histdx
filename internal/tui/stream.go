@@ -133,7 +133,8 @@ func (m *Model) keyStream(k string) (tea.Model, tea.Cmd) {
 		m.streamLast()
 	case "enter":
 		if s := m.streamSession(); s != nil {
-			m.fam = s.Events
+			m.fam = reverseEvents(s.Events)
+			m.famNewest = true
 			m.famTitle = s.Title()
 			m.listBack = ModeStream
 			m.listIdx, m.listScroll = 0, 0

@@ -243,12 +243,13 @@ func sessionRetries(evs []*Event) []Retry {
 	return out
 }
 
-// SessionsOn returns the sessions that overlap a calendar day.
+// SessionsOn returns the sessions that overlap a calendar day, newest first.
 func (ix *Index) SessionsOn(day time.Time) []*Session {
 	start := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, time.Local)
 	end := start.AddDate(0, 0, 1)
 	var out []*Session
-	for _, s := range ix.Sessions {
+	for i := len(ix.Sessions) - 1; i >= 0; i-- {
+		s := ix.Sessions[i]
 		if s.End.After(start) && s.Start.Before(end) {
 			out = append(out, s)
 		}

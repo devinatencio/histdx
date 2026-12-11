@@ -129,6 +129,8 @@ type Model struct {
 	slotCur   int
 	slotBack  Mode
 
+	famNewest bool
+
 	streamRows  []streamRow
 	streamRow   int
 	streamStart int
@@ -182,7 +184,8 @@ func (m *Model) ShowDay(d *analyze.Day) {
 		return
 	}
 	m.day = d
-	m.listIdx, m.listScroll = 0, 0
+	m.sel = d.Date
+	m.dayIdx, m.dayScroll = 0, 0
 	m.mode = ModeDay
 }
 
@@ -396,7 +399,8 @@ func (m *Model) keyDay(k string) (tea.Model, tea.Cmd) {
 	case "enter":
 		if m.dayIdx >= 0 && m.dayIdx < len(sessions) {
 			s := sessions[m.dayIdx]
-			m.fam = s.Events
+			m.fam = reverseEvents(s.Events)
+			m.famNewest = true
 			m.famTitle = s.Title()
 			m.listBack = ModeDay
 			m.listIdx, m.listScroll = 0, 0

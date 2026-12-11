@@ -20,7 +20,7 @@ import (
 	"hist/internal/tui"
 )
 
-const version = "0.6.0"
+const version = "0.7.0"
 
 func main() {
 	args, noAnim := parseFlags(os.Args[1:])
