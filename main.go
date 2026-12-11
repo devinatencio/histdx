@@ -21,7 +21,7 @@ import (
 	"hist/internal/tui"
 )
 
-const version = "0.15.0"
+const version = "0.15.1"
 
 func main() {
 	args, noAnim := parseFlags(os.Args[1:])
@@ -571,6 +571,8 @@ func runDoctor(db *store.DB) {
 		} else {
 			fmt.Printf("  %-12s %s\n", "keys", dim("off — hist init --write --keys"))
 		}
+	} else if srcs["atuin"] > 0 {
+		fmt.Printf("  %-12s %s\n", "hook", dim("off")+" · atuin is capturing")
 	} else {
 		fmt.Printf("  %-12s %s\n", "hook", warn("off")+" · run `hist init`")
 	}
@@ -584,7 +586,11 @@ func runDoctor(db *store.DB) {
 		}
 	}
 	if hookN > 0 {
-		fmt.Printf("  %-12s %d commands · last %s\n", "recorded", hookN, ago(lastHook))
+		if hookOn {
+			fmt.Printf("  %-12s %d commands · last %s\n", "recorded", hookN, ago(lastHook))
+		} else {
+			fmt.Printf("  %-12s %d historical (hook off) · last %s\n", "recorded", hookN, ago(lastHook))
+		}
 		withExit, withCWD, n := hookContext(ix)
 		fmt.Printf("  %-12s exit %d%% · cwd %d%% of last %d\n", "context",
 			100*withExit/max(1, n), 100*withCWD/max(1, n), n)
@@ -617,7 +623,7 @@ func runDoctor(db *store.DB) {
 	if _, ok := srcs["atuin"]; !ok && hookN == 0 {
 		issues = append(issues, "no exit codes, cwd or durations — run `hist init` (or install atuin).")
 	}
-	if n, ok := srcs["atuin"]; ok && n > 0 && hookN > 0 {
+	if n, ok := srcs["atuin"]; ok && n > 0 && hookOn {
 		issues = append(issues, "capture hook and atuin are both recording — commands will duplicate; keep one (`hist init --remove` drops the hook).")
 	}
 	if len(issues) > 0 {
@@ -635,25 +641,54 @@ func runDoctor(db *store.DB) {
 	}
 	switch z.shell {
 	case "bash":
-		_, _ = os.Stdout.WriteString(`  add to ~/.bashrc:
-
-    HISTSIZE=200000
-    HISTFILESIZE=200000
-    shopt -s histappend
-    HISTTIMEFORMAT='%s'
-
-`)
-		fmt.Println(dim("  HISTTIMEFORMAT only affects new commands; existing lines have no timestamps."))
+		var lines []string
+		if z.histSize < 200000 || z.fileSize < 200000 {
+			lines = append(lines, "HISTSIZE=200000", "HISTFILESIZE=200000")
+		}
+		if !z.append {
+			lines = append(lines, "shopt -s histappend")
+		}
+		if !z.timestamps {
+			lines = append(lines, "HISTTIMEFORMAT='%s'")
+		}
+		if len(lines) == 0 {
+			fmt.Println(dim("  nothing to change — limits, append and timestamps are already set."))
+			return
+		}
+		fmt.Print("  add to ~/.bashrc:\n\n")
+		for _, l := range lines {
+			fmt.Printf("    %s\n", l)
+		}
+		fmt.Println()
+		if !z.timestamps {
+			fmt.Println(dim("  HISTTIMEFORMAT only affects new commands; existing lines have no timestamps."))
+		}
 	case "fish":
 		fmt.Println(dim("  fish keeps its own history file; use atuin for cwd, exit codes and durations."))
 	default:
-		fmt.Print(`  add to ~/.zshrc:
-
-    HISTSIZE=200000
-    SAVEHIST=200000
-    setopt EXTENDED_HISTORY INC_APPEND_HISTORY SHARE_HISTORY
-
-`)
+		var lines []string
+		if z.histSize < 200000 || z.fileSize < 200000 {
+			lines = append(lines, "HISTSIZE=200000", "SAVEHIST=200000")
+		}
+		var opts []string
+		if !z.timestamps {
+			opts = append(opts, "EXTENDED_HISTORY")
+		}
+		if !z.append {
+			opts = append(opts, "INC_APPEND_HISTORY", "SHARE_HISTORY")
+		}
+		if len(opts) > 0 {
+			lines = append(lines, "setopt "+strings.Join(opts, " "))
+		}
+		if len(lines) == 0 {
+			fmt.Println(dim("  nothing to change — limits, append and timestamps are already set."))
+			return
+		}
+		fmt.Print("  add to ~/.zshrc:\n\n")
+		for _, l := range lines {
+			fmt.Printf("    %s\n", l)
+		}
+		fmt.Println()
 		fmt.Println(dim("  this only affects the future — commands already dropped cannot be recovered."))
 	}
 }
