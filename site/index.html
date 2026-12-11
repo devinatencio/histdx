@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>histdx — a time machine for your shell history</title>
-<meta name="description" content="histdx turns your shell history into a calendar, timeline, search, sessions, weekly reviews, command catalog and named guides. Local-only, static, fast.">
+<meta name="description" content="histdx turns your shell history into a calendar, timeline, search, sessions, weekly reviews, command catalog, named guides and a prompt picker. Local-only, static, fast.">
 <script>document.documentElement.classList.add('js')</script>
 <meta name="theme-color" content="#070b16">
 <meta property="og:title" content="histdx — a time machine for your shell history">
-<meta property="og:description" content="A calendar and timeline for your shell history, search that reads like one, weekly reviews, a command catalog and named install guides. Local-only and fast.">
+<meta property="og:description" content="A calendar and timeline for your shell history, search that reads like one, weekly reviews, a command catalog, named install guides and a picker that inserts without running. Local-only and fast.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://devinatencio.github.io/histdx/assets/og.png">
 <meta property="og:url" content="https://devinatencio.github.io/histdx/">
@@ -169,6 +169,7 @@
     </a>
     <nav class="nav-links" aria-label="Primary">
       <a href="#features">Features</a>
+      <a href="#picker">Picker</a>
       <a href="#guides">Guides</a>
       <a href="#retention">Retention</a>
       <a href="#install">Install</a>
@@ -183,7 +184,7 @@
     <div>
       <div class="eyebrow">Local-first shell history</div>
       <h1>Your history,<br><span class="accent">finally legible.</span></h1>
-      <p class="lede">histdx turns the commands you already ran into a calendar and timeline, search that reads like one, work sessions, weekly reviews, a catalog of commands, and named install guides.</p>
+      <p class="lede">histdx turns the commands you already ran into a calendar and timeline, search that reads like one, work sessions, weekly reviews, a catalog of commands, named install guides, and a picker that puts the right command back on your prompt without running it.</p>
       <div class="actions">
         <a class="btn btn-primary" href="#install">Install histdx</a>
         <a class="btn btn-ghost" href="https://github.com/devinatencio/histdx">View source</a>
@@ -225,6 +226,44 @@
       <div class="card"><div class="ico">☰</div><h3>Catalog</h3><p>Command families derived from real use, success rates, curated labels, templates and <code>{slot}</code> pickers.</p><div class="tagline">c catalog · l label</div></div>
       <div class="card"><div class="ico">✦</div><h3>Guides</h3><p>Save a session or the last N commands as a named, ordered runbook. Review it, drop noise, mark optional steps and add notes.</p><div class="tagline">b guides · y copy script</div></div>
       <div class="card"><div class="ico">◈</div><h3>Private by construction</h3><p>One local SQLite file, mode 0600, secrets scrubbed at ingest. <code>histdx secrets</code> rescans and scrubs existing rows and the raw spool. No account, no telemetry, no network calls.</p><div class="tagline">local-only · deterministic</div></div>
+    </div>
+  </section>
+
+  <section id="picker" class="wrap">
+    <div class="split">
+      <div>
+        <div class="kicker">Picker · insert</div>
+        <h2>Pick a command. Don’t run it.</h2>
+        <p><code>histdx pick</code> opens a compact search over your history and writes the selected command back to the prompt. It never executes anything, so you can edit the line before running it. Running <code>histdx pick</code> directly only prints the selection; the zsh widget is what puts it on the prompt line.</p>
+        <ul class="prose">
+          <li><strong>Default keys:</strong> <code>histdx init --write --keys</code> binds <code>Up</code> and <code>Ctrl-R</code> to the picker, replacing their normal bindings.</li>
+          <li><strong>Separate key:</strong> <code>histdx init --write --insert-key '^X^P'</code> adds <code>Ctrl-X Ctrl-P</code> and leaves Up/Ctrl-R alone.</li>
+          <li><strong>Atuin users:</strong> skip <code>--keys</code> and add <code>^X^P</code> so Atuin keeps its own Ctrl-R.</li>
+          <li>The picker starts with whatever is already on your prompt line, so <code>git&nbsp;</code> plus the key opens straight to git commands.</li>
+          <li>Move with <code>↑</code>/<code>↓</code>, press <code>enter</code> to insert, then edit or run the command yourself.</li>
+        </ul>
+        <p class="note"><strong>Nothing happens?</strong> Open a new terminal or <code>source ~/.zshrc</code>, then check the binding with <code>bindkey '^X^P'</code>. The full widget, vi-keymap variant and Atuin setup are in <a href="https://github.com/devinatencio/histdx/blob/main/docs/picker.md">the picker guide</a>.</p>
+      </div>
+      <div class="code-card">
+        <div class="term-bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">Ctrl-X Ctrl-P — insert without running</span></div>
+<pre><span class="c-mint">$</span> histdx init --write --insert-key <span class="c-amber">'^X^P'</span>
+  <span class="c-faint">insert key:</span> <span class="c-white">^X^P</span> <span class="c-faint">will open</span> <span class="c-mint">histdx pick</span>
+  <span class="c-green">installed</span>
+  <span class="c-faint">next</span>       open a new terminal
+
+<span class="c-mint">$</span> <span class="c-faint"># at the prompt, press Ctrl-X Ctrl-P</span>
+<span class="c-violet">histdx</span>  <span class="c-faint">·</span>  <span class="c-faint">pick</span>
+<span class="c-faint">/</span> postgres<span class="c-mint">█</span>
+<span class="c-faint">────────────────────────────────────────────</span>
+  <span class="c-faint">Dec 11 14:32</span>  <span class="c-blue">psql -d myapp</span>
+<span class="c-mint">▌</span> <span class="c-white">Dec 10 09:14  docker compose up -d postgres</span>  <span class="c-faint">~/Code/api</span>
+  <span class="c-faint">Dec 09 18:02</span>  <span class="c-blue">brew services restart postgresql@17</span>
+
+<span class="c-faint">[enter] insert</span>  <span class="c-faint">[↑↓] move</span>  <span class="c-faint">[esc] cancel</span>
+
+<span class="c-mint">$</span> docker compose up -d postgres<span class="c-mint">█</span>  <span class="c-faint">editable — not running</span>
+</pre>
+      </div>
     </div>
   </section>
 
@@ -329,6 +368,7 @@ installed and loaded
       <a class="doc-link" href="https://github.com/devinatencio/histdx/blob/main/docs/getting-started.md">Getting started<span>install · first run · capture source</span></a>
       <a class="doc-link" href="https://github.com/devinatencio/histdx/blob/main/docs/timeline.md">Timeline<span>calendar · pulse · sessions · stream</span></a>
       <a class="doc-link" href="https://github.com/devinatencio/histdx/blob/main/docs/search.md">Search<span>ranking · sorting · detail</span></a>
+      <a class="doc-link" href="https://github.com/devinatencio/histdx/blob/main/docs/picker.md">Picker &amp; hot key<span>pick · zsh widget · Atuin · custom keys</span></a>
       <a class="doc-link" href="https://github.com/devinatencio/histdx/blob/main/docs/catalog.md">Catalog<span>families · labels · slots</span></a>
       <a class="doc-link" href="https://github.com/devinatencio/histdx/blob/main/docs/guides.md">Guides<span>live · review · Markdown</span></a>
       <a class="doc-link" href="https://github.com/devinatencio/histdx/blob/main/docs/capture.md">Capture<span>hook · Atuin · service · privacy</span></a>
