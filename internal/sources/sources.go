@@ -35,9 +35,16 @@ func validTS(ts int64) bool {
 	return ts >= minTS && ts <= time.Now().Add(24*time.Hour).Unix()
 }
 
+// Options controls an import run.
+type Options struct {
+	// SkipFlat ignores zsh/bash/fish files because a richer source (atuin or
+	// the hist capture hook) is already recording those commands.
+	SkipFlat bool
+}
+
 // ImportAll reads every source it can find, dedupes across sources and stores
-// the events. Rich sources (atuin) win over flat files on collisions.
-func ImportAll(db *store.DB) ([]Result, error) {
+// the events. Rich sources (atuin, the capture hook) win over flat files.
+func ImportAll(db *store.DB, opts Options) ([]Result, int, error) {
 	var results []Result
 	var all []store.Event
 
@@ -59,7 +66,7 @@ func ImportAll(db *store.DB) ([]Result, error) {
 
 	// Flat files. Skipped per-shell when atuin already covers that shell,
 	// otherwise we would double-import the same commands with different clocks.
-	skipFiles := len(atuinEvents) > 0
+	skipFiles := len(atuinEvents) > 0 || opts.SkipFlat
 	if p := histPath("HISTFILE", ".zsh_history"); p != "" && !skipFiles {
 		ev, n, err := parseZsh(p)
 		results = append(results, Result{Name: "zsh", Path: p, Read: n, Kept: len(ev), Err: err})
@@ -92,10 +99,11 @@ func ImportAll(db *store.DB) ([]Result, error) {
 	all = dedupe(all)
 	sort.SliceStable(all, func(i, j int) bool { return all[i].TS < all[j].TS })
 
-	if _, err := db.Insert(all); err != nil {
-		return results, err
+	added, err := db.Insert(all)
+	if err != nil {
+		return results, 0, err
 	}
-	return results, nil
+	return results, added, nil
 }
 
 func scrub(evs []store.Event) []store.Event {

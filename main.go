@@ -13,12 +13,14 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"hist/internal/analyze"
+	"hist/internal/capture"
+	"hist/internal/shellhook"
 	"hist/internal/sources"
 	"hist/internal/store"
 	"hist/internal/tui"
 )
 
-const version = "0.2.0"
+const version = "0.3.0"
 
 func main() {
 	args, noAnim := parseFlags(os.Args[1:])
@@ -37,9 +39,11 @@ func main() {
 	case "", "tui", "open":
 		runTUI(db, noAnim)
 	case "import":
-		runImport(db)
+		runImport(db, args[1:])
 	case "doctor":
 		runDoctor(db)
+	case "init":
+		runInit(db, args[1:])
 	case "label", "labels":
 		runLabel(db, args[1:])
 	case "demo":
@@ -83,6 +87,7 @@ func usage() {
 
 usage:
   hist              open the timeline
+  hist init         install the zsh capture hook (exit code, cwd, duration)
   hist import       import history from zsh, bash, fish, atuin or mcfly
   hist doctor       check how much history you are actually keeping
   hist stats        print a plain-text summary
@@ -90,6 +95,11 @@ usage:
   hist label add "deploy prod" "docker compose up" "docker compose -f prod.yml up -d"
   hist label rm "docker compose up"
   hist version
+
+init flags:
+  --write           apply the hook to your shell config (backs it up first)
+  --print           print the hook for dotfiles, change nothing
+  --remove          remove the hook
 
 flags:
   --no-anim         disable the reveal animation
@@ -104,9 +114,11 @@ func runTUI(db *store.DB, noAnim bool) {
 	}
 	if n == 0 {
 		fmt.Fprintln(os.Stderr, dim("first run — importing your shell history…"))
-		if err := importAndReport(db); err != nil {
+		if err := importAndReport(db, false); err != nil {
 			fatal("import failed: %v", err)
 		}
+	} else {
+		ingestCapture(db)
 	}
 	ix, err := loadIndex(db)
 	if err != nil {
@@ -156,15 +168,44 @@ func loadLabels(db *store.DB) []tui.Label {
 	return out
 }
 
-func importAndReport(db *store.DB) error {
+func importAndReport(db *store.DB, forceFlat bool) error {
 	before, _ := db.Count()
-	results, err := sources.ImportAll(db)
-	after, _ := db.Count()
-	printImport(results, after-before, before == 0)
-	return err
+	skip := false
+	if before > 0 && !forceFlat {
+		skip = skipFlatImports(db)
+	}
+	results, added, err := sources.ImportAll(db, sources.Options{SkipFlat: skip})
+	if err != nil {
+		return err
+	}
+	// Ingest after the flat files: hook events replace flat duplicates.
+	hookN := ingestCapture(db)
+	printImport(results, added, before == 0, hookN, skip)
+	return nil
 }
 
-func printImport(results []sources.Result, added int, firstRun bool) {
+func skipFlatImports(db *store.DB) bool {
+	sh := shellhook.Detect()
+	if !sh.Supported || !shellhook.Installed(sh.RC) {
+		return false
+	}
+	n, err := db.SourceCount("hook")
+	return err == nil && n > 0
+}
+
+func ingestCapture(db *store.DB) int {
+	n, err := capture.Ingest(db)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "hist: capture: %v\n", err)
+	}
+	// The spool holds raw commands; keep it readable only by the user.
+	if p := capture.Path(); n > 0 {
+		_ = os.Chmod(p, 0o600)
+	}
+	return n
+}
+
+func printImport(results []sources.Result, added int, firstRun bool, hookN int, skippedFlat bool) {
 	fmt.Printf("%s\n", bold("sources"))
 	found := false
 	for _, r := range results {
@@ -178,7 +219,14 @@ func printImport(results []sources.Result, added int, firstRun bool) {
 		found = true
 		fmt.Printf("  %-7s %-52s %6d parsed  %6d kept\n", r.Name, dim(shortPath(r.Path)), r.Read, r.Kept)
 	}
-	if !found && added == 0 {
+	if hookN > 0 {
+		found = true
+		fmt.Printf("  %-7s %-52s %6d new\n", "hook", dim(shortPath(capture.Path())), hookN)
+	}
+	if skippedFlat {
+		fmt.Println("  " + dim("flat history skipped — capture hook is active (use `hist import --flat` to merge)"))
+	}
+	if !found && added == 0 && !skippedFlat {
 		fmt.Println("  no readable history files found")
 	}
 	if added > 0 {
@@ -188,8 +236,14 @@ func printImport(results []sources.Result, added int, firstRun bool) {
 	}
 }
 
-func runImport(db *store.DB) {
-	if err := importAndReport(db); err != nil {
+func runImport(db *store.DB, args []string) {
+	forceFlat := false
+	for _, a := range args {
+		if a == "--flat" {
+			forceFlat = true
+		}
+	}
+	if err := importAndReport(db, forceFlat); err != nil {
 		fatal("%v", err)
 	}
 	ix, err := loadIndex(db)
@@ -202,7 +256,121 @@ func runImport(db *store.DB) {
 	}
 }
 
+func runInit(db *store.DB, args []string) {
+	write, remove, printOnly := false, false, false
+	for _, a := range args {
+		switch a {
+		case "--write":
+			write = true
+		case "--remove":
+			remove = true
+		case "--print":
+			printOnly = true
+		}
+	}
+	sh := shellhook.Detect()
+
+	if remove {
+		if !sh.Supported {
+			fatal("hist does not manage a hook for %s", sh.Name)
+		}
+		backup, err := shellhook.Uninstall(sh.RC)
+		if err != nil {
+			fatal("%v", err)
+		}
+		fmt.Printf("removed hist capture from %s\n", shortPath(sh.RC))
+		if backup != "" {
+			fmt.Printf("backup: %s\n", shortPath(backup))
+		}
+		fmt.Println(dim("commands already captured stay in the database"))
+		return
+	}
+
+	includeHistory := true
+	if z := shellConfig(); z.saveHist >= 200000 && z.histSize >= 200000 {
+		includeHistory = false
+	}
+	block := shellhook.ZshBlock(store.DefaultDataDir(), includeHistory)
+
+	if printOnly {
+		fmt.Print(block)
+		return
+	}
+
+	fmt.Printf("%s %s\n\n", bold("hist init"), dim("v"+version))
+	if !sh.Supported {
+		fmt.Printf("  %-12s %s\n", "shell", sh.Name)
+		if sh.RC != "" {
+			fmt.Printf("  %-12s %s\n", "config", shortPath(sh.RC))
+		}
+		fmt.Println()
+		fmt.Println("  zsh is the only shell with a tested capture hook today.")
+		fmt.Println("  On bash or fish, use atuin — hist already imports its exit codes,")
+		fmt.Println("  working directories and durations. `hist doctor` shows what is missing.")
+		return
+	}
+
+	fmt.Printf("  %-12s %s\n", "shell", "zsh")
+	fmt.Printf("  %-12s %s\n", "config", shortPath(sh.RC))
+	fmt.Printf("  %-12s %s\n", "spool", shortPath(capture.Path()))
+	if includeHistory {
+		z := shellConfig()
+		from := "unset"
+		if z.saveHist > 0 {
+			from = fmt.Sprintf("%d", z.saveHist)
+		}
+		fmt.Printf("  %-12s SAVEHIST %s → 200000\n", "history", from)
+	} else {
+		fmt.Printf("  %-12s already large enough\n", "history")
+	}
+	fmt.Println()
+	fmt.Println("  Records each command with time, exit code, duration and directory.")
+	fmt.Println("  Uses shell builtins only, so your prompt does not spawn a process.")
+	fmt.Println()
+	fmt.Println(dim("  --- what will be added to " + shortPath(sh.RC) + " ---"))
+	for _, line := range strings.Split(block, "\n") {
+		fmt.Println("  " + line)
+	}
+	fmt.Println(dim("  --- end ---"))
+	fmt.Println()
+	if shellhook.Installed(sh.RC) {
+		fmt.Println(warn("  replacing the existing hist block"))
+	}
+
+	if !write {
+		fmt.Println("  apply:     hist init --write")
+		fmt.Println("  dotfiles:  hist init --print")
+		return
+	}
+
+	if err := os.MkdirAll(store.DataDir(), 0o700); err != nil {
+		fatal("%v", err)
+	}
+	// Bring the past in first: the hook only records forward.
+	hookN, _ := db.SourceCount("hook")
+	if err := importAndReport(db, hookN == 0); err != nil {
+		fatal("import: %v", err)
+	}
+	backup, err := shellhook.Install(sh.RC, block)
+	if err != nil {
+		fatal("%v", err)
+	}
+	fmt.Printf("\n%s\n", good("  installed"))
+	if backup != "" {
+		fmt.Printf("  %-10s %s\n", "backup", shortPath(backup))
+	}
+	fmt.Printf("  %-10s open a new terminal (or: source %s)\n", "next", shortPath(sh.RC))
+	fmt.Println("             run a command, then `hist` — it will have cwd, exit and duration")
+	fmt.Printf("  %-10s hist init --remove\n", "undo")
+	if n, _ := db.SourceCount("atuin"); n > 0 {
+		fmt.Println()
+		fmt.Println(warn("  note: atuin is already recording. Running both duplicates history;"))
+		fmt.Println(warn("        the hook is only useful on shells atuin is not covering."))
+	}
+}
+
 func runDoctor(db *store.DB) {
+	ingestCapture(db)
 	ix, err := loadIndex(db)
 	if err != nil {
 		fatal("%v", err)
@@ -259,6 +427,39 @@ func runDoctor(db *store.DB) {
 		}
 	}
 
+	// Capture hook.
+	sh := shellhook.Detect()
+	hookOn := sh.Supported && shellhook.Installed(sh.RC)
+	spoolPath := capture.Path()
+	var spoolSize int64
+	if fi, err := os.Stat(spoolPath); err == nil {
+		spoolSize = fi.Size()
+	}
+	hookN, _ := db.SourceCount("hook")
+	var lastHook time.Time
+	for _, e := range ix.Events {
+		if e.Source == "hook" && e.Time().After(lastHook) {
+			lastHook = e.Time()
+		}
+	}
+	fmt.Printf("\n%s\n", bold("capture"))
+	if hookOn {
+		fmt.Printf("  %-12s %s\n", "hook", good("on")+" · "+shortPath(sh.RC))
+	} else {
+		fmt.Printf("  %-12s %s\n", "hook", warn("off")+" · run `hist init`")
+	}
+	if hookOn || spoolSize > 0 {
+		fmt.Printf("  %-12s %s (%s)\n", "spool", shortPath(spoolPath), humanBytes(spoolSize))
+	}
+	if hookN > 0 {
+		fmt.Printf("  %-12s %d commands · last %s\n", "recorded", hookN, ago(lastHook))
+		withExit, withCWD, n := hookContext(ix)
+		fmt.Printf("  %-12s exit %d%% · cwd %d%% of last %d\n", "context",
+			100*withExit/max(1, n), 100*withCWD/max(1, n), n)
+	} else if hookOn {
+		fmt.Printf("  %-12s %s\n", "recorded", dim("0 yet — open a new shell and run a command"))
+	}
+
 	var issues []string
 	if len(ix.Events) > 0 && ix.Span() < 90 {
 		issues = append(issues, fmt.Sprintf(
@@ -270,8 +471,8 @@ func runDoctor(db *store.DB) {
 	if !z.incAppend && z.file != "" {
 		issues = append(issues, "history is only flushed on clean exit; add INC_APPEND_HISTORY.")
 	}
-	if _, ok := srcs["atuin"]; !ok {
-		issues = append(issues, "no exit codes, working directory or durations captured (install atuin to fill this in).")
+	if _, ok := srcs["atuin"]; !ok && hookN == 0 {
+		issues = append(issues, "no exit codes, cwd or durations — run `hist init` (or install atuin).")
 	}
 	if len(issues) > 0 {
 		fmt.Printf("\n%s\n", bold("findings"))
@@ -281,6 +482,11 @@ func runDoctor(db *store.DB) {
 	}
 
 	fmt.Printf("\n%s\n", bold("keep more history"))
+	if hookOn {
+		fmt.Println(dim("  capture is on: new commands are stored with cwd, exit code and duration."))
+		fmt.Println(dim("  your shell's own file is still capped by SAVEHIST; hist init raised it if needed."))
+		return
+	}
 	fmt.Print(`  add to ~/.zshrc:
 
     HISTSIZE=200000
@@ -330,6 +536,7 @@ func runLabel(db *store.DB, args []string) {
 }
 
 func runStats(db *store.DB) {
+	ingestCapture(db)
 	ix, err := loadIndex(db)
 	if err != nil {
 		fatal("%v", err)
@@ -380,6 +587,7 @@ func runStats(db *store.DB) {
 // runSnapshot renders one frame to stdout at a fixed size. Useful for README
 // art and for checking layout without a live terminal.
 func runSnapshot(db *store.DB, args []string) {
+	ingestCapture(db)
 	w, h := 120, 34
 	q := ""
 	demo := false
@@ -511,9 +719,16 @@ func doctorNotes(db *store.DB, ix *analyze.Index) []string {
 	if !z.incAppend {
 		out = append(out, "history only flushes on clean exit — add INC_APPEND_HISTORY")
 	}
+	sh := shellhook.Detect()
 	srcs, _ := db.Sources()
-	if _, ok := srcs["atuin"]; !ok {
-		out = append(out, "no cwd or exit codes yet — atuin imports fix that")
+	if sh.Supported && shellhook.Installed(sh.RC) {
+		if n, _ := db.SourceCount("hook"); n > 0 {
+			out = append(out, fmt.Sprintf("capture on — %d commands with exit codes and cwd", n))
+		} else {
+			out = append(out, "capture installed — open a new shell to start recording")
+		}
+	} else if _, ok := srcs["atuin"]; !ok {
+		out = append(out, "capture off — run `hist init` for exit codes and cwd")
 	}
 	if ix.Redacted > 0 {
 		out = append(out, fmt.Sprintf("%d commands had secrets scrubbed at capture", ix.Redacted))
@@ -538,8 +753,17 @@ func shellConfig() zshConf {
 	var z zshConf
 	z.histSize, z.saveHist = 500, 10000 // zsh defaults
 	home, _ := os.UserHomeDir()
-	for _, name := range []string{".zshrc", ".zshenv"} {
-		p := filepath.Join(home, name)
+	paths := []string{}
+	if sh := shellhook.Detect(); sh.Name == "zsh" && sh.RC != "" {
+		paths = append(paths, sh.RC)
+	}
+	paths = append(paths, filepath.Join(home, ".zshrc"), filepath.Join(home, ".zshenv"))
+	seen := map[string]bool{}
+	for _, p := range paths {
+		if seen[p] {
+			continue
+		}
+		seen[p] = true
 		b, err := os.ReadFile(p)
 		if err != nil {
 			continue
@@ -555,6 +779,42 @@ func shellConfig() zshConf {
 		z.incAppend = reIncAppend.MatchString(s)
 	}
 	return z
+}
+
+func ago(t time.Time) string {
+	if t.IsZero() {
+		return "never"
+	}
+	d := time.Since(t)
+	switch {
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		return fmt.Sprintf("%dm ago", int(d.Minutes()))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%dh ago", int(d.Hours()))
+	default:
+		return fmt.Sprintf("%dd ago", int(d.Hours()/24))
+	}
+}
+
+// hookContext reports how many of the most recent hook events carry the
+// context that makes search useful.
+func hookContext(ix *analyze.Index) (withExit, withCWD, n int) {
+	for i := len(ix.Events) - 1; i >= 0 && n < 200; i-- {
+		e := ix.Events[i]
+		if e.Source != "hook" {
+			continue
+		}
+		n++
+		if e.Exit >= 0 {
+			withExit++
+		}
+		if e.CWD != "" {
+			withCWD++
+		}
+	}
+	return
 }
 
 func shortPath(p string) string {

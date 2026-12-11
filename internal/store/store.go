@@ -36,11 +36,8 @@ type DB struct {
 	Path string
 }
 
-// DataDir returns the platform-appropriate directory for hist data.
-func DataDir() string {
-	if v := os.Getenv("HIST_DATA_DIR"); v != "" {
-		return v
-	}
+// DefaultDataDir returns the platform directory, ignoring HIST_DATA_DIR.
+func DefaultDataDir() string {
 	switch runtime.GOOS {
 	case "darwin":
 		return filepath.Join(home(), "Library", "Application Support", "hist")
@@ -50,6 +47,14 @@ func DataDir() string {
 		}
 		return filepath.Join(home(), ".local", "share", "hist")
 	}
+}
+
+// DataDir returns the directory hist uses, honouring HIST_DATA_DIR.
+func DataDir() string {
+	if v := os.Getenv("HIST_DATA_DIR"); v != "" {
+		return v
+	}
+	return DefaultDataDir()
 }
 
 func home() string {
@@ -110,6 +115,11 @@ CREATE TABLE IF NOT EXISTS labels (
   created_at INTEGER NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_labels_name ON labels(name);
+
+CREATE TABLE IF NOT EXISTS meta (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
 `
 
 // Label is a user-curated name for a command family.
@@ -157,6 +167,81 @@ func (d *DB) SaveLabel(l Label) error {
 func (d *DB) DeleteLabel(signature string) error {
 	_, err := d.sql.Exec(`DELETE FROM labels WHERE signature = ?`, signature)
 	return err
+}
+
+// Meta reads a small key/value setting, returning "" when absent.
+func (d *DB) Meta(key string) (string, error) {
+	var v string
+	err := d.sql.QueryRow(`SELECT value FROM meta WHERE key = ?`, key).Scan(&v)
+	if err == sql.ErrNoRows {
+		return "", nil
+	}
+	return v, err
+}
+
+// SetMeta writes a key/value setting.
+func (d *DB) SetMeta(key, value string) error {
+	_, err := d.sql.Exec(`INSERT INTO meta (key, value) VALUES (?, ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, value)
+	return err
+}
+
+// IngestHook stores events from the shell capture hook. Flat-file copies of the
+// same command within two seconds are removed first: the hook's copy is the one
+// with exit code, duration and working directory.
+func (d *DB) IngestHook(events []Event) (int, error) {
+	if len(events) == 0 {
+		return 0, nil
+	}
+	tx, err := d.sql.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+
+	del, err := tx.Prepare(`DELETE FROM events
+		WHERE source IN ('zsh','bash','fish','mcfly') AND cmd = ? AND ts BETWEEN ? AND ?`)
+	if err != nil {
+		return 0, err
+	}
+	defer del.Close()
+
+	ins, err := tx.Prepare(`INSERT OR IGNORE INTO events
+		(ts, cmd, cwd, exit, duration_ms, host, source, redacted, dedupe)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+	if err != nil {
+		return 0, err
+	}
+	defer ins.Close()
+
+	n := 0
+	for _, e := range events {
+		if _, err := del.Exec(e.Cmd, e.TS-2, e.TS+2); err != nil {
+			return n, err
+		}
+		res, err := ins.Exec(e.TS, e.Cmd, e.CWD, e.Exit, e.DurationMS, e.Host, e.Source, boolInt(e.Redacted), dedupeKey(e))
+		if err != nil {
+			return n, err
+		}
+		if r, _ := res.RowsAffected(); r > 0 {
+			n++
+		}
+	}
+	return n, tx.Commit()
+}
+
+// SourceCount returns how many events came from a source.
+func (d *DB) SourceCount(source string) (int, error) {
+	var n int
+	err := d.sql.QueryRow(`SELECT COUNT(*) FROM events WHERE source = ?`, source).Scan(&n)
+	return n, err
+}
+
+// LatestTS returns the timestamp of the newest event, or 0.
+func (d *DB) LatestTS() (int64, error) {
+	var ts sql.NullInt64
+	err := d.sql.QueryRow(`SELECT MAX(ts) FROM events`).Scan(&ts)
+	return ts.Int64, err
 }
 
 // Insert adds events idempotently and returns how many were new.

@@ -63,10 +63,50 @@ make build && ./hist
 
 Requires the Go toolchain listed in `go.mod` (1.27). No cgo, no runtime dependencies — a single static binary.
 
+Then, once:
+
+```sh
+hist init --write     # install the capture hook (backs up ~/.zshrc first)
+```
+
+Without that line, `hist` can only see what your history file kept: commands and timestamps. With it, every new command carries its exit code, working directory, duration — and the timeline stops being a picture of a thin file.
+
+## Capture: make the data good
+
+A flat history file has commands and timestamps, nothing else. No tool can invent the exit code or directory of a command that was never recorded, so `hist` ships the recorder:
+
+```sh
+hist init          # preview exactly what will be added
+hist init --write  # install it
+hist init --remove # take it back out
+hist init --print  # print it for a dotfiles repo
+```
+
+The hook appends one line per command to `capture.log` using only shell builtins — no fork, no prompt latency. It records the exit code, the duration, the working directory, and the command as typed (multi-line included). Details that matter:
+
+- **Leading space still means "don't record this"**, matching every shell's convention.
+- **`hist` itself is not recorded**, so the tool does not pollute its own data.
+- **Ingest is offset-based.** `hist` reads only new bytes since last time (the cursor lives in SQLite), so startup does not depend on spool size. The spool is append-only and never truncated, so a command the shell is still writing can never be lost.
+- **The spool is `0600`** and redacted on the way into the database.
+- **Your shell's history is still yours.** `SAVEHIST` is raised only if it was below 200000, and the preview shows the change.
+
+zsh is supported today. On bash or fish, use atuin — `hist` already imports its exit codes, cwd and durations, and `hist doctor` tells you what is missing. Running both atuin and the hook will duplicate history.
+
+`hist doctor` reports the result:
+
+```
+capture
+  hook         on · ~/.zshrc
+  spool        ~/Library/Application Support/hist/capture.log (1.2 KB)
+  recorded     412 commands · last 2m ago
+  context      exit 100% · cwd 100% of last 200
+```
+
 ## Use
 
 ```sh
 hist                  # open the timeline
+hist init --write     # record exit codes, cwd and duration from now on
 hist import           # (re)import zsh / bash / fish / atuin / mcfly
 hist doctor           # how much history are you actually keeping?
 hist stats            # plain-text summary for scripts
@@ -111,13 +151,14 @@ hist label rm "docker compose up"
 
 | Source | Timestamps | Exit code | cwd | Duration |
 | --- | --- | --- | --- | --- |
+| capture hook (zsh) | yes | yes | yes | yes |
 | atuin (`history.db`) | yes | yes | yes | yes |
 | zsh extended history | yes | no | no | partial |
 | bash (`HISTTIMEFORMAT`) | yes | no | no | no |
 | fish | yes | no | no | no |
 | mcfly | yes | no | no | no |
 
-If atuin is installed, `hist` imports from it and skips the flat files — richer data wins. Otherwise it reads `~/.zsh_history`, `~/.bash_history` and fish history, deduping across sources by command + minute.
+If atuin is installed, `hist` imports from it and skips the flat files — richer data wins. When the capture hook is recording, flat files are skipped too (they would duplicate every command); `hist import --flat` forces a merge.
 
 **The honest limitation:** a flat history file contains commands and timestamps, nothing else. Semantic recall ("the time I fixed nginx") needs cwd and exit codes, which is exactly why `hist doctor` tells you to install atuin or add the capture hook. No tool can invent context that was never recorded.
 
@@ -126,8 +167,9 @@ If atuin is installed, `hist` imports from it and skips the flat files — riche
 | Command | Purpose |
 | --- | --- |
 | `hist` | interactive timeline |
-| `hist import` | import and dedupe sources |
-| `hist doctor` | data quality report + exact `SAVEHIST` fix |
+| `hist init` | install / preview / remove the zsh capture hook |
+| `hist import` | import and dedupe sources (`--flat` forces flat files) |
+| `hist doctor` | data quality report + capture status |
 | `hist stats` | top tools, hours, busiest day |
 | `hist label list` / `add` / `rm` | manage named command families |
 | `hist demo` | tour with a synthetic year |
@@ -150,6 +192,7 @@ If atuin is installed, `hist` imports from it and skips the flat files — riche
 - One SQLite file, `0600`, in `~/Library/Application Support/hist` (macOS) or `~/.local/share/hist`.
 - No telemetry, no network calls, no accounts.
 - Redaction happens before insertion, so secrets never reach disk, not even transiently.
+- The capture spool is `0600` and stores commands in the same raw form as your shell's history file; it is never uploaded anywhere.
 - `hist doctor` reports how many commands were scrubbed.
 
 ## Roadmap
@@ -162,6 +205,7 @@ If atuin is installed, `hist` imports from it and skips the flat files — riche
 ## Limits
 
 - Flat history files cap your past at `SAVEHIST` lines. `hist doctor` prints the two lines to add to `~/.zshrc`; they only help going forward.
+- The capture hook records forward only. It cannot invent the exit code of a command you ran last month.
 - Command explanations are heuristic (known tools, subcommands and common flags), not man pages. The UI says so.
 - Families are structural, not semantic: `docker compose up` and `docker-compose up` are two families until you label them.
 - A run from `hist` is not recorded back into the database yet, so recipe usage does not feed the timeline.
