@@ -12,7 +12,7 @@ body:
     attributes:
       label: histdx version
       description: Output of `histdx version`
-      placeholder: histdx 0.22.0
+      placeholder: histdx 0.22.1
     validations:
       required: true
   - type: input

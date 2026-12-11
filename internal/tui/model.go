@@ -97,6 +97,7 @@ type Model struct {
 	ix        *analyze.Index
 	w         int
 	h         int
+	panelRows int // rows available to the day detail panel this frame
 	now       time.Time
 
 	mode Mode

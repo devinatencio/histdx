@@ -194,9 +194,9 @@ Opened by `guide save`, or by `u` in the guide list while a guide is open.
 
 | Key | Action |
 | --- | --- |
-| `tab` / `↓` / `j` | next slot |
-| `shift+tab` / `↑` / `k` | previous slot |
-| `h` / `l` | previous / next observed value |
+| `tab` / `j` | next slot |
+| `shift+tab` / `k` | previous slot |
+| `↑` / `↓` (or `h` / `l`) | previous / next observed value |
 | `e` | type a value |
 | `enter` | run (via confirmation) |
 | `ctrl+y` | copy the assembled command |

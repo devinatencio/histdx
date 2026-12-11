@@ -180,7 +180,7 @@ func (m *PickModel) View() tea.View {
 	lines := []string{
 		pickHeader(th, m.w, len(m.hits)),
 		th.Dim.Render("/ ") + th.Text.Render(m.query) + th.Accent.Render("█"),
-		th.Faint.Render(strings.Repeat("─", min(m.w, 80))),
+		th.Faint.Render(strings.Repeat("─", m.w)),
 	}
 
 	if len(m.hits) == 0 {
@@ -231,10 +231,10 @@ func (m *PickModel) row(i int) string {
 	if cmdW < 10 {
 		cmdW = 10
 	}
-	cmd := padRight(clip(e.Cmd, cmdW), cmdW)
+	cmd := padRight(clip(oneLine(e.Cmd), cmdW), cmdW)
 	cwd := ""
 	if cwdW > 0 {
-		cwd = padRight(clip(analyze.ShortHome(e.CWD), cwdW), cwdW)
+		cwd = padRight(clip(oneLine(analyze.ShortHome(e.CWD)), cwdW), cwdW)
 	}
 
 	if selected {

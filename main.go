@@ -25,7 +25,7 @@ import (
 
 // version is a variable so release builds can set it with -ldflags
 // "-X main.version=...". The value here is the development default.
-var version = "0.22.0"
+var version = "0.22.1"
 
 func main() {
 	themeMode = themeFromConfig()

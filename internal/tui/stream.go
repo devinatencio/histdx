@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/devinatencio/histdx/internal/analyze"
 )
@@ -155,7 +156,7 @@ func (m *Model) keyStream(k string) (tea.Model, tea.Cmd) {
 func (m *Model) viewStream() []string {
 	th := m.th
 	lines := []string{m.header("timeline", analyze.Plural(len(m.ix.Sessions), "session"))}
-	lines = append(lines, th.Faint.Render(strings.Repeat("─", min(m.w, 80))))
+	lines = append(lines, th.Faint.Render(strings.Repeat("─", m.w)))
 	if m.ix.Approx > 0 {
 		notice := fmt.Sprintf("%d commands have estimated timestamps — add HISTTIMEFORMAT='%%s' for exact times", m.ix.Approx)
 		lines = append(lines, "  "+th.Warn.Render(clip(notice, m.w-2)))
@@ -220,24 +221,84 @@ func (m *Model) streamLine(s *analyze.Session, selected bool, showProject bool) 
 		projW = 14
 	}
 	proj := ""
-	if showProject && s.ProjectKey != "" {
-		proj = padRight(clip(s.Project, projW), projW)
+	if showProject {
+		if s.ProjectKey != "" {
+			proj = clip(s.Project, projW)
+		}
+		proj = padRight(proj, projW)
 	}
-	right := analyze.HumanWall(s.Span()) + " · " + analyze.Plural(len(s.Events), "command")
-	if s.Fails > 0 {
-		right += fmt.Sprintf(" · %d failed", s.Fails)
+
+	leftPlain := "  " + rng
+	if showProject {
+		leftPlain += "  " + proj
 	}
+	// Keep the stats close enough to the project column to scan as one row,
+	// but leave a comfortable gutter. Only shrink the gutter on narrow panes.
+	gap := streamStatsGap
+	if maxGap := m.w - lipgloss.Width(leftPlain) - streamStatsW; gap > maxGap {
+		gap = maxGap
+	}
+	if gap < 2 {
+		gap = 2
+	}
+	rightPlain := padRight(streamStatsPlain(s), streamStatsW)
+
 	if selected {
 		plain := " " + rng
-		if showProject && s.ProjectKey != "" {
+		if showProject {
 			plain += "  " + proj
 		}
-		plain += "  " + right
+		plain += strings.Repeat(" ", gap) + rightPlain
 		return m.th.MarkerMuted.Render("▌") + m.th.RowSel.Render(clip(plain, m.w-1))
 	}
 	line := "  " + m.th.Faint.Render(rng)
-	if showProject && s.ProjectKey != "" {
+	if showProject {
 		line += "  " + m.th.Accent2.Render(proj)
 	}
-	return line + "  " + m.th.Dim.Render(right)
+	return line + strings.Repeat(" ", gap) + m.streamStats(s)
+}
+
+const (
+	// streamStatsW is the fixed width of the duration/count/failed block.
+	streamStatsW = 34
+	// streamStatsGap is the gutter between the project column and the stats.
+	streamStatsGap = 12
+)
+
+// streamStatsPlain renders duration, command count and failures on fixed
+// columns so they line up down the session feed.
+func streamStatsPlain(s *analyze.Session) string {
+	n := len(s.Events)
+	noun := "commands"
+	if n == 1 {
+		noun = "command"
+	}
+	out := padLeft(analyze.HumanWall(s.Span()), 6) +
+		" · " + fmt.Sprintf("%4d %s", n, noun)
+	if s.Fails > 0 {
+		// Pad the noun so the failure dot lands in the same column for both
+		// "command" and "commands".
+		out += strings.Repeat(" ", 8-len(noun)) + fmt.Sprintf(" · %2d failed", s.Fails)
+	}
+	return out
+}
+
+// streamStats adds restrained emphasis to the numbers while keeping the labels
+// muted, so counts and failures stand out without turning the feed into noise.
+func (m *Model) streamStats(s *analyze.Session) string {
+	n := len(s.Events)
+	noun := "commands"
+	if n == 1 {
+		noun = "command"
+	}
+	out := m.th.Dim.Render(padLeft(analyze.HumanWall(s.Span()), 6)) +
+		m.th.Faint.Render(" · ") +
+		m.th.Text.Render(fmt.Sprintf("%4d", n)) + " " + m.th.Dim.Render(noun)
+	if s.Fails > 0 {
+		out += strings.Repeat(" ", 8-len(noun)) +
+			m.th.Faint.Render(" · ") +
+			m.th.Bad.Render(fmt.Sprintf("%2d", s.Fails)) + " " +
+			m.th.Dim.Render("failed")
+	}
+	return out
 }

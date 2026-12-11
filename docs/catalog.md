@@ -60,7 +60,7 @@ histdx · fill · ssh
 
   ssh {host}
 
-▌ host   prod-1  ×75   h/l change
+▌ host   prod-1  ×75   ↑↓ change
 
   VALUES
   › prod-1  ×75
@@ -94,9 +94,9 @@ Matching is strict: variants with a different shape do not contribute. A templat
 
 | Key | Action |
 | --- | --- |
-| `tab` / `j` / `↓` | next slot |
-| `shift+tab` / `k` / `↑` | previous slot |
-| `h` / `l` | previous / next candidate |
+| `tab` / `j` | next slot |
+| `shift+tab` / `k` | previous slot |
+| `↑` / `↓` (or `h` / `l`) | previous / next candidate |
 | `e` | type a value (enter commits, esc cancels) |
 | `enter` | run, via the normal confirmation |
 | `ctrl+y` | copy the assembled command |

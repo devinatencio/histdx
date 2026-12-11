@@ -99,8 +99,12 @@ func (m *Model) recentLimit() int {
 		return 3
 	case m.h < 34:
 		return 4
-	default:
+	case m.h < 40:
 		return 6
+	case m.h < 48:
+		return 10
+	default:
+		return 14
 	}
 }
 
@@ -136,6 +140,16 @@ func (m *Model) viewTimeline() []string {
 	if m.ix.Span() < 56 {
 		heat = m.pulseBlock(m.w - 4)
 	}
+	// Work out how many rows the day panel may use this frame. The panel sits
+	// below the graph normally, or beside it in split mode.
+	budget := (m.h - 1) - len(lines) - 1
+	if !m.split() {
+		budget -= len(heat) + 1
+	}
+	if budget < 4 {
+		budget = 4
+	}
+	m.panelRows = budget
 	panel := m.dayPanel()
 
 	if m.split() {
@@ -313,14 +327,18 @@ func (m *Model) pulseBlock(width int) []string {
 		usable = 10
 	}
 	barW := usable / days
-	if barW > 4 {
-		barW = 4
+	if barW > 10 {
+		barW = 10
 	}
 	if barW < 1 {
 		barW = 1
 	}
 	if days*barW > usable {
 		days = usable / barW
+	}
+	prefix := "   "
+	if chartW := days * barW; chartW < usable {
+		prefix = strings.Repeat(" ", 3+(usable-chartW)/2)
 	}
 	start := last.AddDate(0, 0, -(days - 1))
 
@@ -348,7 +366,7 @@ func (m *Model) pulseBlock(width int) []string {
 	out := make([]string, 0, rowCount+4)
 	for row := rowCount - 1; row >= 0; row-- {
 		var b strings.Builder
-		b.WriteString("   ")
+		b.WriteString(prefix)
 		for i, c := range counts {
 			h := 0
 			if c > 0 {
@@ -377,7 +395,7 @@ func (m *Model) pulseBlock(width int) []string {
 		pos := selIdx*barW + barW/2
 		caret[pos] = '▲'
 	}
-	out = append(out, "   "+m.th.Marker.Render(string(caret)))
+	out = append(out, prefix+m.th.Marker.Render(string(caret)))
 
 	// Date labels, spaced so they never collide.
 	labels := make([]rune, days*barW)
@@ -416,10 +434,10 @@ func (m *Model) pulseBlock(width int) []string {
 			}
 		}
 	}
-	out = append(out, "   "+m.th.Faint.Render(string(labels)))
+	out = append(out, prefix+m.th.Faint.Render(string(labels)))
 
 	peak := fmt.Sprintf("peak %d · %s", max, start.AddDate(0, 0, maxAt).Format("Mon Jan 2"))
-	out = append(out, "   "+m.th.Faint.Render(peak))
+	out = append(out, prefix+m.th.Faint.Render(peak))
 	return out
 }
 
@@ -486,20 +504,24 @@ func (m *Model) dayPanel() []string {
 	out = append(out, "")
 
 	if len(d.Tools) > 0 {
-		out = append(out, m.th.Faint.Render("TOP TOOLS"))
+		out = append(out, m.th.Accent.Render("TOP TOOLS"))
 		max := d.Tools[0].N
+		countW := len(fmt.Sprintf("%d", max))
+		if countW < 2 {
+			countW = 2
+		}
 		for _, t := range d.Tools {
 			bar := m.th.Faint.Render(strings.Repeat("▮", barLen(t.N, max, 10)))
 			out = append(out, fmt.Sprintf("%s %s %s",
 				m.th.Text.Render(padRight(clip(t.Name, 14), 14)),
-				bar,
-				m.th.Dim.Render(fmt.Sprintf("%d", t.N))))
+				padRight(bar, 10),
+				m.th.Dim.Render(padLeft(fmt.Sprintf("%d", t.N), countW))))
 		}
 	}
 
 	if len(d.Dirs) > 0 {
 		out = append(out, "")
-		out = append(out, m.th.Faint.Render("WHERE"))
+		out = append(out, m.th.Accent2.Render("WHERE"))
 		for _, dir := range d.Dirs {
 			out = append(out, fmt.Sprintf("%s %s",
 				m.th.Accent2.Render("›"),
@@ -508,7 +530,7 @@ func (m *Model) dayPanel() []string {
 	}
 
 	out = append(out, "")
-	out = append(out, m.th.Faint.Render("RECENT"))
+	out = append(out, m.th.Accent.Render("RECENT"))
 	evs := d.Events
 	limit := m.recentLimit()
 	for i := len(evs) - 1; i >= 0 && i >= len(evs)-limit; i-- {
@@ -520,84 +542,143 @@ func (m *Model) dayPanel() []string {
 		out = append(out, fmt.Sprintf("%s %s %s",
 			m.th.Faint.Render(e.Time().Format("15:04")),
 			mark,
-			m.th.Dim.Render(clip(e.Cmd, m.panelWidth()-9))))
+			m.th.Dim.Render(clip(oneLine(e.Cmd), m.panelWidth()-9))))
 	}
 	return out
 }
 
-// dayPanelWide is the compact two-column panel used under the daily pulse.
+// dayPanelWide is the responsive panel used under the daily pulse. On wide
+// terminals the left zone stacks TOP TOOLS over WHERE, and RECENT gets the
+// remaining width so long commands stay readable. Medium terminals use the
+// same two zones and narrow terminals stack everything. The whole block is
+// inset by 10% so it sits just right of the pulse graph's origin.
 func (m *Model) dayPanelWide() []string {
 	d := m.ix.Day(m.sel)
 	left := []string{m.th.Accent.Render(m.sel.Format("Mon Jan 2, 2006"))}
 	if d == nil {
 		return append(left, m.th.Dim.Render("no commands on this day"))
 	}
-	// The wide panel used to hard-code a 52-cell command column, leaving most
-	// of a large terminal empty. Size the right column from the actual width.
-	leftW, gap := 44, 4
-	if m.w < 120 {
-		leftW = 32
-	}
+	const gap = 4
+
+	wide := m.w >= 96
+	indent := 0
+	leftW := m.w
 	rightW := m.w
-	if m.w >= 96 {
-		rightW = m.w - leftW - gap
+	if wide {
+		indent = m.w / 10
+		// Keep the left zone narrow enough that RECENT starts near 45% of the
+		// terminal width once the 10% inset and gap are added.
+		leftW = m.w * 33 / 100
+		if leftW < 34 {
+			leftW = 34
+		}
+		rightW = m.w - leftW - gap - indent
+		if rightW < 24 {
+			rightW = 24
+		}
 	}
-	if rightW < 24 {
-		rightW = 24
-	}
-	cmdW := rightW - 9
-	if cmdW < 12 {
-		cmdW = 12
-	}
+
 	count := m.th.Text.Render(fmt.Sprintf("%d commands", d.Count))
 	if d.Fails > 0 {
 		count += "  " + m.th.Bad.Render(fmt.Sprintf("%d failed", d.Fails))
 	}
 	left = append(left, count)
-	if len(d.Tools) > 0 {
-		left = append(left, "", m.th.Faint.Render("TOP TOOLS"))
-		max := d.Tools[0].N
-		for i, t := range d.Tools {
-			if i >= 4 {
-				break
-			}
-			left = append(left, fmt.Sprintf("%s %s %s",
-				m.th.Text.Render(padRight(clip(t.Name, 14), 14)),
-				m.th.Faint.Render(strings.Repeat("▮", barLen(t.N, max, 12))),
-				m.th.Dim.Render(fmt.Sprintf("%d", t.N))))
+
+	// Grow the left lists with height, then trim them if the frame budget is
+	// tight. The date/count rows, both headings and the two spacers use six
+	// rows, so tools and directories share what is left.
+	toolLimit := 4
+	dirLimit := 3
+	if m.h >= 44 {
+		toolLimit = 6
+	}
+	if m.h >= 40 {
+		dirLimit = 5
+	}
+	if m.panelRows > 0 {
+		room := m.panelRows - 6
+		for toolLimit > 1 && toolLimit+dirLimit > room {
+			toolLimit--
+		}
+		for dirLimit > 1 && toolLimit+dirLimit > room {
+			dirLimit--
 		}
 	}
 
-	var right []string
-	if len(d.Dirs) > 0 {
-		right = append(right, m.th.Faint.Render("WHERE"))
-		for i, dir := range d.Dirs {
-			if i >= 3 {
+	if len(d.Tools) > 0 {
+		left = append(left, "", m.th.Accent.Render("TOP TOOLS"))
+		max := d.Tools[0].N
+		countW := len(fmt.Sprintf("%d", max))
+		if countW < 2 {
+			countW = 2
+		}
+		for i, t := range d.Tools {
+			if i >= toolLimit {
 				break
 			}
-			right = append(right, m.th.Accent2.Render("›")+" "+m.th.Dim.Render(clip(analyze.ShortHome(dir.Name), rightW-2)))
+			bar := m.th.Faint.Render(strings.Repeat("▮", barLen(t.N, max, 12)))
+			left = append(left, fmt.Sprintf("%s %s %s",
+				m.th.Text.Render(padRight(clip(t.Name, 14), 14)),
+				padRight(bar, 12),
+				m.th.Dim.Render(padLeft(fmt.Sprintf("%d", t.N), countW))))
 		}
-		right = append(right, "")
 	}
-	right = append(right, m.th.Faint.Render("RECENT"))
+
+	if len(d.Dirs) > 0 {
+		left = append(left, "", m.th.Accent2.Render("WHERE"))
+		for i, dir := range d.Dirs {
+			if i >= dirLimit {
+				break
+			}
+			left = append(left, m.th.Accent2.Render("›")+" "+
+				m.th.Dim.Render(clip(analyze.ShortHome(dir.Name), leftW-2)))
+		}
+	}
+
+	recent := []string{m.th.Accent.Render("RECENT")}
 	evs := d.Events
 	limit := m.recentLimit()
+	if m.panelRows > 0 {
+		// The right column spends three lead-in rows plus the heading. Leave a
+		// few rows of breathing room instead of running right into the footer.
+		limit = m.panelRows - 4 - 3
+	}
+	if limit < 1 {
+		limit = 1
+	}
+	if limit > len(evs) {
+		limit = len(evs)
+	}
 	for i := len(evs) - 1; i >= 0 && i >= len(evs)-limit; i-- {
 		e := evs[i]
 		mark := " "
 		if e.Exit > 0 {
 			mark = m.th.Bad.Render("✗")
 		}
-		right = append(right, fmt.Sprintf("%s %s %s",
+		recent = append(recent, fmt.Sprintf("%s %s %s",
 			m.th.Faint.Render(e.Time().Format("15:04")),
 			mark,
-			m.th.Dim.Render(clip(e.Cmd, cmdW))))
+			m.th.Dim.Render(clip(oneLine(e.Cmd), rightW-9))))
 	}
 
-	if m.w < 96 {
-		return append(append(left, ""), right...)
+	if !wide {
+		out := append([]string{}, left...)
+		out = append(out, "")
+		out = append(out, recent...)
+		return out
 	}
-	return columns(left, right, leftW, gap)
+
+	// Date and count occupy the first two rows plus a blank, so give RECENT
+	// the same lead-in to keep its heading on the TOP TOOLS row.
+	right := append([]string{"", "", ""}, recent...)
+	lines := columns(left, right, leftW, gap)
+	if indent > 0 {
+		prefix := strings.Repeat(" ", indent)
+		for i := range lines {
+			lines[i] = prefix + lines[i]
+		}
+	}
+	return lines
 }
 
 func (m *Model) panelWidth() int {
@@ -626,7 +707,7 @@ func (m *Model) viewSearch() []string {
 	input := m.th.Text.Render(m.query)
 	caret := m.th.Accent.Render("█")
 	lines = append(lines, prompt+input+caret)
-	lines = append(lines, m.th.Faint.Render(strings.Repeat("─", min(m.w, 80))))
+	lines = append(lines, m.th.Faint.Render(strings.Repeat("─", m.w)))
 
 	if len(m.hits) == 0 {
 		msg := "type to search every command"
@@ -698,7 +779,7 @@ func (m *Model) viewDay() []string {
 		analyze.Plural(len(sessions), "session"),
 		analyze.HumanWall(wall),
 		analyze.Plural(cmds, "command"))}
-	lines = append(lines, m.th.Faint.Render(strings.Repeat("─", min(m.w, 80))))
+	lines = append(lines, m.th.Faint.Render(strings.Repeat("─", m.w)))
 	approx := 0
 	for _, s := range sessions {
 		approx += s.Approx
@@ -948,13 +1029,17 @@ func (m *Model) rowLine(e *analyze.Event, selected, search bool, width, count in
 	if count > 1 {
 		badge = fmt.Sprintf(" ×%d", count)
 	}
-	cmdW := width - fixed - lipgloss.Width(badge)
+	cmdW := width - fixed
 	if cmdW < 8 {
 		cmdW = 8
 	}
-	cmd := clip(e.Cmd, cmdW) + badge
+	textW := cmdW - lipgloss.Width(badge)
+	if textW < 8 {
+		textW = 8
+	}
+	cmd := clip(oneLine(e.Cmd), textW) + badge
 
-	when := e.Time().Format("Jan 2 15:04")
+	when := e.Time().Format("Jan 02 15:04")
 	if !search {
 		when = e.Time().Format("15:04:05")
 	}
@@ -966,7 +1051,7 @@ func (m *Model) rowLine(e *analyze.Event, selected, search bool, width, count in
 	}
 	cwd := ""
 	if e.CWD != "" {
-		cwd = clip(analyze.ShortHome(e.CWD), cwdW)
+		cwd = clip(oneLine(analyze.ShortHome(e.CWD)), cwdW)
 	}
 
 	// Selected rows are highlighted as one continuous bar: it reads as a
@@ -1087,10 +1172,10 @@ func (m *Model) viewDetail() []string {
 		lines = append(lines, "")
 		lines = append(lines, th.Faint.Render("AROUND IT"))
 		for _, b := range before {
-			lines = append(lines, "  "+th.Faint.Render("← "+b.Time().Format("15:04"))+"  "+th.Dim.Render(clip(b.Cmd, m.w-12)))
+			lines = append(lines, "  "+th.Faint.Render("← "+b.Time().Format("15:04"))+"  "+th.Dim.Render(clip(oneLine(b.Cmd), m.w-12)))
 		}
 		for _, a := range after {
-			lines = append(lines, "  "+th.Faint.Render("→ "+a.Time().Format("15:04"))+"  "+th.Dim.Render(clip(a.Cmd, m.w-12)))
+			lines = append(lines, "  "+th.Faint.Render("→ "+a.Time().Format("15:04"))+"  "+th.Dim.Render(clip(oneLine(a.Cmd), m.w-12)))
 		}
 	}
 
@@ -1329,6 +1414,19 @@ func padLeft(s string, w int) string {
 }
 
 // clip truncates a plain or styled string to w visible cells.
+// oneLine makes a multi-line command safe for a single-row list. The newline
+// is shown as ↵ so the user still knows it was a continuation.
+func oneLine(s string) string {
+	if !strings.ContainsAny(s, "\r\n\t") {
+		return s
+	}
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	s = strings.ReplaceAll(s, "\r", "\n")
+	s = strings.ReplaceAll(s, "\n", " ↵ ")
+	s = strings.ReplaceAll(s, "\t", " ")
+	return s
+}
+
 func clip(s string, w int) string {
 	if w <= 0 {
 		return ""

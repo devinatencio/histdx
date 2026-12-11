@@ -80,6 +80,49 @@ func TestSlotsPickerFlow(t *testing.T) {
 	}
 }
 
+func TestSlotsArrowsCycleValues(t *testing.T) {
+	m := New(Options{Index: slotsIndex(), NoAnim: true})
+	m.mode = ModeCatalog
+	nm, _ := m.askRun("ssh {host}", "", "ssh")
+	m = nm.(*Model)
+	if m.mode != ModeSlots {
+		t.Fatalf("mode = %v, want slots", m.mode)
+	}
+
+	first := m.slotVals["host"]
+	pressSlot(m, "down")
+	if m.slotVals["host"] == first {
+		t.Fatal("down did not move to the next value")
+	}
+	second := m.slotVals["host"]
+	pressSlot(m, "up")
+	if got := m.slotVals["host"]; got != first {
+		t.Fatalf("up = %q, want %q", got, first)
+	}
+	// h/l stay as aliases for the same value cycling.
+	pressSlot(m, "l")
+	if got := m.slotVals["host"]; got != second {
+		t.Fatalf("l = %q, want %q", got, second)
+	}
+}
+
+func TestSlotsJKMovesSlots(t *testing.T) {
+	m := New(Options{Index: slotsIndex(), NoAnim: true})
+	m.mode = ModeCatalog
+	tpl := "docker run -d --name {name} --restart unless-stopped {image} sleep infinity"
+	nm, _ := m.askRun(tpl, "/tmp/app", "docker run")
+	m = nm.(*Model)
+
+	pressSlot(m, "j")
+	if m.slotIdx != 1 {
+		t.Fatalf("j moved to slot %d, want 1", m.slotIdx)
+	}
+	pressSlot(m, "k")
+	if m.slotIdx != 0 {
+		t.Fatalf("k moved to slot %d, want 0", m.slotIdx)
+	}
+}
+
 func TestSlotsFreeTextAndQuoting(t *testing.T) {
 	m := New(Options{Index: slotsIndex(), NoAnim: true})
 	m.mode = ModeCatalog

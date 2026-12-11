@@ -632,7 +632,7 @@ func (m *Model) viewCatalog() []string {
 	} else {
 		lines = append(lines, th.Faint.Render("everything you can do  ·  navigation hidden (a shows all)"))
 	}
-	lines = append(lines, th.Faint.Render(strings.Repeat("─", min(m.w, 72))))
+	lines = append(lines, th.Faint.Render(strings.Repeat("─", m.w)))
 
 	if len(m.visibleCats()) == 0 {
 		lines = append(lines, "", "  "+th.Dim.Render("no families match"))
@@ -757,7 +757,7 @@ func (m *Model) catDetail(width int) []string {
 			}
 			out = append(out, fmt.Sprintf("%s %s%s",
 				th.Faint.Render(fmt.Sprintf("×%-3d", v.N)),
-				th.Dim.Render(clip(v.Cmd, width-7)), mark))
+				th.Dim.Render(clip(oneLine(v.Cmd), width-7)), mark))
 		}
 	}
 	return out

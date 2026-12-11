@@ -175,13 +175,13 @@ func (m *Model) keySlots(k string, msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch k {
 	case "esc", "q":
 		m.mode = m.slotBack
-	case "tab", "down", "j":
+	case "tab", "j":
 		m.slotIdx = (m.slotIdx + 1) % len(m.slotNames)
-	case "shift+tab", "up", "k":
+	case "shift+tab", "k":
 		m.slotIdx = (m.slotIdx - 1 + len(m.slotNames)) % len(m.slotNames)
-	case "left", "h":
+	case "up", "left", "h":
 		m.cycleSlot(-1)
-	case "right", "l":
+	case "down", "right", "l":
 		m.cycleSlot(1)
 	case "e":
 		m.startSlotEdit()
@@ -272,24 +272,46 @@ func (m *Model) viewSlots() []string {
 			}
 			nav := ""
 			if active && len(m.slotCands[name]) > 1 {
-				nav = th.Faint.Render("   h/l change")
+				nav = th.Faint.Render("   ↑↓ change")
 			}
 			lines = append(lines, marker+label+" "+th.Text.Render(clip(val, m.w-nameW-16))+th.Faint.Render(usage)+nav)
 		}
 	}
 
-	// Values for the active slot.
+	// Values for the active slot, windowed so the selected one stays visible.
 	name := m.slotName()
 	if cands := m.slotCands[name]; len(cands) > 0 && !m.slotEdit {
 		lines = append(lines, "", "  "+th.Faint.Render("VALUES"))
 		room := m.h - len(lines) - 2
+		if room < 1 {
+			room = 1
+		}
+		sel := 0
 		for i, c := range cands {
-			if i >= room {
+			if c.Value == m.slotVals[name] {
+				sel = i
 				break
 			}
+		}
+		start := 0
+		if sel >= room {
+			start = sel - room + 1
+		}
+		if maxStart := len(cands) - room; start > maxStart {
+			start = maxStart
+		}
+		if start < 0 {
+			start = 0
+		}
+		end := start + room
+		if end > len(cands) {
+			end = len(cands)
+		}
+		for i := start; i < end; i++ {
+			c := cands[i]
 			mark := "  "
 			style := th.Dim
-			if c.Value == m.slotVals[name] {
+			if i == sel {
 				mark = th.Marker.Render("› ")
 				style = th.Text
 			}
@@ -308,7 +330,7 @@ func (m *Model) viewSlots() []string {
 	} else {
 		lines = append(lines, m.footer(
 			key("tab"), "slot",
-			key("h/l"), "value",
+			key("↑↓"), "value",
 			key("e"), "type",
 			key("enter"), "run",
 			key("ctrl+y"), "copy",
