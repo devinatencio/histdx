@@ -83,6 +83,9 @@ func (m *Model) recentLimit() int {
 // ---------------------------------------------------------------- timeline
 
 func (m *Model) viewTimeline() []string {
+	if len(m.ix.Events) == 0 {
+		return m.viewEmpty()
+	}
 	ix := m.ix
 	header := m.header(
 		fmt.Sprintf("%s commands", comma(len(ix.Events))),
@@ -122,6 +125,29 @@ func (m *Model) viewTimeline() []string {
 		key("?"), "help",
 		key("q"), "quit",
 	))
+	return lines
+}
+
+// viewEmpty is the no-data state. Importing happens in main before the TUI
+// starts, so this mostly appears in snapshot mode and on exotic systems.
+func (m *Model) viewEmpty() []string {
+	th := m.th
+	lines := []string{th.Title.Render("hist"), ""}
+	lines = append(lines, "  "+th.Text.Render("No shell history found."))
+	lines = append(lines, "")
+	for _, l := range []string{
+		"hist looks for ~/.zsh_history, ~/.bash_history, fish history,",
+		"atuin's database and mcfly's database.",
+		"",
+		"  hist import    scan them now",
+		"  hist demo      see what a year of history looks like",
+	} {
+		lines = append(lines, "  "+th.Dim.Render(l))
+	}
+	for len(lines) < m.h-1 {
+		lines = append(lines, "")
+	}
+	lines = append(lines, m.footer(key("q"), "quit"))
 	return lines
 }
 
@@ -236,6 +262,9 @@ func (t *Theme) bar(level int, selected bool) string {
 // pulseBlock is the daily bar chart used when there is too little history for a
 // meaningful calendar. One vertical bar per day, height scaled to the busiest day.
 func (m *Model) pulseBlock(width int) []string {
+	if len(m.ix.Events) == 0 {
+		return []string{m.th.Dim.Render("no history yet")}
+	}
 	last := m.lastDay()
 	first := m.firstDay()
 	days := int(last.Sub(first).Hours()/24+0.5) + 1
@@ -272,8 +301,7 @@ func (m *Model) pulseBlock(width int) []string {
 		}
 	}
 
-	const rows = 8
-	rowCount := rows
+	rowCount := 8
 	switch {
 	case m.h < 26:
 		rowCount = 5

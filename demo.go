@@ -35,11 +35,6 @@ var demoDirs = []string{
 	"~/Code/vespid/internal/server", "~/Code/vespid/web",
 }
 
-type tmpl struct {
-	cmd string
-	cwd string
-}
-
 func generateYear() []store.Event {
 	rng := rand.New(rand.NewSource(42))
 	now := time.Now()
