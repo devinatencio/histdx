@@ -75,6 +75,22 @@ Nothing is configured. `hist` matches the template's literals (`ssh`, the flags,
 
 A template with slots is never guessed at: you see the assembled command in the same confirmation as every other run.
 
+### Running a label
+
+```sh
+hist run "deploy prod"                  # prompts for slots, shows the command, asks
+hist run "deploy prod" --print          # print the assembled command, run nothing
+hist run "ssh host" --set host=web01 --yes
+hist run --list
+```
+
+- The run happens in the label's usual directory (the family's most common cwd), or `--cwd dir`.
+- Without a terminal, nothing prompts and nothing is assumed: pass `--set name=value` for slots and `--yes` to confirm. Otherwise it refuses.
+- The child's exit code becomes `hist`'s exit code, so `hist run tests` works in scripts.
+- `--print` is the scripting primitive: `$(hist run --print deploy)`.
+
+Labels are one per command family. `hist label add` refuses to silently replace a family's existing label; use `--force` if you mean it.
+
 You do not have to go to the catalog to label something. When you find the command you meant, label it right there: `ctrl+l` on a search result, or `l` on a command's detail screen. The template starts as that exact command — not the family's most common variant — because that is the memory you are trying to keep.
 
 ## Install
@@ -190,6 +206,7 @@ hist import           # (re)import zsh / bash / fish / atuin / mcfly
 hist doctor           # how much history are you actually keeping?
 hist stats            # plain-text summary for scripts
 hist label list       # named command families
+hist run <label>      # run one (--print to just print it)
 hist demo             # synthetic year of history, real DB untouched
 ```
 
@@ -260,6 +277,7 @@ Without the hook, `hist` checks the flat files on every launch and re-imports on
 | `hist stats` | top tools, hours, busiest day |
 | `hist review` | day/week summary (`--week`, `--day YYYY-MM-DD`) |
 | `hist label list` / `add` / `rm` | manage named command families |
+| `hist run <label>` | run a label (`--print`, `--yes`, `--set k=v`, `--cwd`) |
 | `hist capture compact` | ingest the spool and start a fresh one now |
 | `hist demo` | tour with a synthetic year |
 | `hist snapshot --w 120 --h 34 [--demo] [--q text] [--open text]` | render one frame to stdout |

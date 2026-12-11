@@ -20,7 +20,7 @@ import (
 	"hist/internal/tui"
 )
 
-const version = "0.7.0"
+const version = "0.8.0"
 
 func main() {
 	args, noAnim := parseFlags(os.Args[1:])
@@ -46,6 +46,8 @@ func main() {
 		runInit(db, args[1:])
 	case "label", "labels":
 		runLabel(db, args[1:])
+	case "run":
+		runRun(db, args[1:])
 	case "capture":
 		runCapture(db, args[1:])
 	case "review":
@@ -78,7 +80,11 @@ func parseFlags(args []string) ([]string, bool) {
 			fmt.Println("hist", version)
 			os.Exit(0)
 		case "-h", "--help":
-			rest = append(rest, "help")
+			if len(rest) == 0 {
+				rest = append(rest, "help")
+			} else {
+				rest = append(rest, a)
+			}
 		default:
 			rest = append(rest, a)
 		}
@@ -99,6 +105,7 @@ usage:
   hist label list   list named command families
   hist label add "deploy prod" "docker compose up" "docker compose -f prod.yml up -d"
   hist label rm "docker compose up"
+  hist run <label>  run a labeled command (--print, --yes, --set k=v, --cwd dir)
   hist capture compact   ingest the spool and start a fresh one
   hist version
 
@@ -604,15 +611,40 @@ func runLabel(db *store.DB, args []string) {
 		}
 		return
 	}
+
+	force := false
+	pos := make([]string, 0, len(args))
+	for _, a := range args {
+		if a == "--force" || a == "-f" {
+			force = true
+			continue
+		}
+		pos = append(pos, a)
+	}
+	args = pos
+
 	switch args[0] {
 	case "add", "set":
 		if len(args) < 4 {
-			fatal(`usage: hist label add "deploy prod" "docker compose up" "docker compose up -d"`)
+			fatal(`usage: hist label add "deploy prod" "docker compose up" "docker compose up -d" [--force]`)
 		}
-		if err := db.SaveLabel(store.Label{Name: args[1], Signature: args[2], Template: args[3]}); err != nil {
+		name, sig, tpl := args[1], args[2], args[3]
+		existing, err := db.Labels()
+		if err != nil {
 			fatal("%v", err)
 		}
-		fmt.Printf("saved %s → %s\n", bold(args[1]), args[2])
+		for _, l := range existing {
+			if l.Signature == sig && l.Name != name && !force {
+				fatal("signature %q is already labeled %q — use --force to replace it", sig, l.Name)
+			}
+			if l.Name == name && l.Signature != sig {
+				fatal("label %q already exists for signature %q", name, l.Signature)
+			}
+		}
+		if err := db.SaveLabel(store.Label{Name: name, Signature: sig, Template: tpl}); err != nil {
+			fatal("%v", err)
+		}
+		fmt.Printf("saved %s → %s\n", bold(name), sig)
 	case "rm", "remove", "delete":
 		if len(args) < 2 {
 			fatal("usage: hist label rm <signature>")
