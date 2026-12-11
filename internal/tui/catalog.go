@@ -783,7 +783,7 @@ func (m *Model) viewFamily() []string {
 		end = len(m.fam)
 	}
 	for i := m.listScroll; i < end; i++ {
-		lines = append(lines, m.rowLine(m.fam[i], i == m.listIdx, false, m.w, 1))
+		lines = append(lines, m.rowLine(m.fam[i], i == m.listIdx, false, m.w, 1, false))
 	}
 	for len(lines) < m.h-1 {
 		lines = append(lines, "")

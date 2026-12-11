@@ -7,7 +7,7 @@ Press `/` anywhere on the timeline. Type. Results update on every keystroke.
 - Lowercased, split on whitespace. Every token must appear somewhere in the command **or** its recorded directory.
 - Matching is substring-based, not fuzzy-first. `docker` matches `docker`, `docker-compose` and `dockerd`.
 - Ranking (when you ask for it) rewards matches at word starts, matches early in the command, recent commands, frequently used commands, and commands that failed.
-- A fuzzy subsequence pass exists for abbreviations (`dkr` → `docker`). It runs only when fewer than 8 exact matches exist and the query is at least 3 characters, and its results are always appended **below** exact matches — the two scoring scales are not comparable.
+- A fuzzy subsequence pass exists for abbreviations (`dkr` → `docker`). It runs only when fewer than 8 exact matches exist and the query is at least 3 characters, and its results are always appended **below** exact matches — the two scoring scales are not comparable. Low-score scattered matches are rejected: a long `cat | grep` command does not match `docker` just because those letters appear somewhere in it. Fuzzy rows use `~` instead of `·` and the footer counts them separately.
 
 ## Ordering
 
@@ -37,7 +37,7 @@ Identical commands collapse into one row with a `×N` badge:
   ✗ Dec 10 21:04  cat '~/Library/.../log'     ~/Code/histdx
 ```
 
-- `·` normal exit, `✗` a recorded failure, `?` not shown (unknown exits stay `·`).
+- `·` normal exit, `✗` a recorded failure, `~` a fuzzy (non-substring) match, `?` not shown (unknown exits stay `·`).
 - The cwd column appears when at least one event has a directory.
 - `enter` opens the command, `ctrl+l` labels it, `ctrl+y` copies it, `esc` returns to the timeline.
 

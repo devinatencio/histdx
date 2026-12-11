@@ -179,3 +179,25 @@ func TestSearchNewestByDefault(t *testing.T) {
 		t.Fatalf("ranked top = %q, want the frequent command", ranked[0].Ev.Cmd)
 	}
 }
+
+func TestFuzzyRejectsScatteredMatches(t *testing.T) {
+	now := time.Now().Unix()
+	noise := "cat /var/log/httpd/vespid-repo_access.log | grep -v health | grep driftkeep | grep -v packages.asc"
+	ix := Build([]store.Event{ev(1, now, noise, "", 0)})
+	if hits := ix.Search("docker", 10); len(hits) != 0 {
+		t.Fatalf("scattered fuzzy match survived: %+v", hits)
+	}
+	if hits := ix.SearchRanked("docker", 10); len(hits) != 0 {
+		t.Fatalf("scattered ranked fuzzy match survived: %+v", hits)
+	}
+
+	ix = Build([]store.Event{ev(1, now, "docker ps", "", 0)})
+	hits := ix.SearchRanked("dkr", 10)
+	if len(hits) != 1 || !hits[0].Fuzzy {
+		t.Fatalf("abbreviation hit = %+v, want one fuzzy match", hits)
+	}
+	hits = ix.SearchRanked("docker", 10)
+	if len(hits) != 1 || hits[0].Fuzzy {
+		t.Fatalf("exact hit = %+v, want non-fuzzy", hits)
+	}
+}

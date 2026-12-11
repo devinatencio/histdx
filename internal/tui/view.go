@@ -628,7 +628,16 @@ func (m *Model) viewSearch() []string {
 		if m.searchBest {
 			order = "best match"
 		}
+		fuzzy := 0
+		for _, h := range m.hits {
+			if h.Fuzzy {
+				fuzzy++
+			}
+		}
 		count = fmt.Sprintf("%d matches · %s", len(m.hits), order)
+		if fuzzy > 0 {
+			count += fmt.Sprintf(" · %d fuzzy", fuzzy)
+		}
 	}
 	for len(lines) < m.h-1 {
 		lines = append(lines, "")
@@ -655,7 +664,7 @@ func (m *Model) searchRows(height int) []string {
 	var out []string
 	for i := m.listScroll; i < end; i++ {
 		h := m.hits[i]
-		out = append(out, m.rowLine(h.Ev, i == m.listIdx, true, m.w, 1+m.hitN[h.Ev.ID]))
+		out = append(out, m.rowLine(h.Ev, i == m.listIdx, true, m.w, 1+m.hitN[h.Ev.ID], h.Fuzzy))
 	}
 	return out
 }
@@ -857,7 +866,7 @@ func (m *Model) viewReview() []string {
 	return lines
 }
 
-func (m *Model) rowLine(e *analyze.Event, selected, search bool, width, count int) string {
+func (m *Model) rowLine(e *analyze.Event, selected, search bool, width, count int, fuzzy bool) string {
 	fixed := 3 + 12 + 2 // marker + date/time + gaps
 	cwdW := 0
 	if width >= 100 && m.ix.HasCWD {
@@ -881,6 +890,8 @@ func (m *Model) rowLine(e *analyze.Event, selected, search bool, width, count in
 	status := "·"
 	if e.Exit > 0 {
 		status = "✗"
+	} else if fuzzy {
+		status = "~"
 	}
 	cwd := ""
 	if e.CWD != "" {

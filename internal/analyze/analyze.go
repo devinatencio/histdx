@@ -229,6 +229,7 @@ func (ix *Index) Neighbors(id int64, n int) (before, after []*Event) {
 type Hit struct {
 	Ev    *Event
 	Score int
+	Fuzzy bool // matched by the fallback pass, not a substring match
 }
 
 // Search ranks events for a query. It is deliberately deterministic: substring
@@ -244,6 +245,10 @@ func (ix *Index) SearchRanked(q string, limit int) []Hit { return ix.search(q, l
 const (
 	fuzzyMinExact  = 8
 	fuzzyMaxCorpus = 200000
+	// Long commands can match a short query by scattering its letters across
+	// unrelated words. The fuzzy library scores real word/abbreviation matches
+	// positive and scattered noise deeply negative, so drop the noise.
+	fuzzyMinScore = -20
 )
 
 func (ix *Index) search(q string, limit int, byScore bool) []Hit {
@@ -374,11 +379,14 @@ func (ix *Index) fuzzyHits(q string, limit int, matched map[int64]bool) []Hit {
 	corpus := ix.fuzzyCorpus[start:]
 	var extra []Hit
 	for _, m := range fuzzy.Find(q, corpus) {
+		if m.Score < fuzzyMinScore {
+			continue
+		}
 		e := ix.Events[start+m.Index]
 		if matched[e.ID] {
 			continue
 		}
-		extra = append(extra, Hit{Ev: e, Score: m.Score})
+		extra = append(extra, Hit{Ev: e, Score: m.Score, Fuzzy: true})
 		matched[e.ID] = true
 		if len(extra) >= limit {
 			break
