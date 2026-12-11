@@ -101,7 +101,63 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE INDEX IF NOT EXISTS idx_events_ts ON events(ts);
 CREATE INDEX IF NOT EXISTS idx_events_cmd ON events(cmd);
+
+CREATE TABLE IF NOT EXISTS labels (
+  id         INTEGER PRIMARY KEY,
+  name       TEXT    NOT NULL,
+  signature  TEXT    NOT NULL UNIQUE,
+  template   TEXT    NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_labels_name ON labels(name);
 `
+
+// Label is a user-curated name for a command family.
+type Label struct {
+	ID        int64
+	Name      string
+	Signature string
+	Template  string
+	CreatedAt int64
+}
+
+// Labels returns every label, newest first.
+func (d *DB) Labels() ([]Label, error) {
+	rows, err := d.sql.Query(`SELECT id, name, signature, template, created_at
+		FROM labels ORDER BY created_at DESC, name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Label
+	for rows.Next() {
+		var l Label
+		if err := rows.Scan(&l.ID, &l.Name, &l.Signature, &l.Template, &l.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, l)
+	}
+	return out, rows.Err()
+}
+
+// SaveLabel inserts a label for a family, or updates the existing one in place.
+func (d *DB) SaveLabel(l Label) error {
+	now := time.Now().Unix()
+	if l.CreatedAt > 0 {
+		now = l.CreatedAt
+	}
+	_, err := d.sql.Exec(`INSERT INTO labels (name, signature, template, created_at)
+		VALUES (?, ?, ?, ?)
+		ON CONFLICT(signature) DO UPDATE SET name = excluded.name, template = excluded.template`,
+		l.Name, l.Signature, l.Template, now)
+	return err
+}
+
+// DeleteLabel removes the label attached to a family.
+func (d *DB) DeleteLabel(signature string) error {
+	_, err := d.sql.Exec(`DELETE FROM labels WHERE signature = ?`, signature)
+	return err
+}
 
 // Insert adds events idempotently and returns how many were new.
 func (d *DB) Insert(events []Event) (int, error) {

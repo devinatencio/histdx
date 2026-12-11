@@ -17,15 +17,30 @@ import (
 // tour, and the source of README screenshots.
 func runDemo(noAnim bool) {
 	ix := analyze.Build(generateYear())
-	m := tui.New(ix, []string{
-		"this is synthetic data, generated for the demo",
-		"run `hist` to see your own history",
-		"run `hist doctor` to check how much you are keeping",
-	}, noAnim)
-	m.SetLabel("hist demo")
+	m := tui.New(tui.Options{
+		Index:  ix,
+		Labels: demoLabels(),
+		Doctor: []string{
+			"this is synthetic data, generated for the demo",
+			"run `hist` to see your own history",
+			"run `hist doctor` to check how much you are keeping",
+		},
+		NoAnim: noAnim,
+		Title:  "hist demo",
+	})
 	p := tea.NewProgram(m)
 	if _, err := p.Run(); err != nil {
 		fatal("%v", err)
+	}
+}
+
+// demoLabels give the catalog something curated to show in the demo.
+func demoLabels() []tui.Label {
+	return []tui.Label{
+		{Name: "dev stack", Signature: "docker compose up", Template: "docker compose up -d"},
+		{Name: "deploy api", Signature: "kubectl rollout restart", Template: "kubectl rollout restart deploy/api -n prod"},
+		{Name: "sync", Signature: "git pull", Template: "git pull --rebase"},
+		{Name: "ship", Signature: "make build", Template: "make build && make test"},
 	}
 }
 

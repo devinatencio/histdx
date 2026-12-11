@@ -21,10 +21,39 @@ const (
 	ModeDay
 	ModeDetail
 	ModeHelp
+	ModeCatalog
+	ModeFamily
+	ModeForm
+	ModeConfirm
 )
 
 type animMsg struct{}
 type statusMsg struct{ seq int }
+type runDoneMsg struct{ err error }
+
+// Label is a user-curated name bound to one command family.
+type Label struct {
+	Name      string
+	Signature string
+	Template  string
+	CreatedAt int64
+}
+
+// LabelStore persists labels. nil means an in-memory session (demo, snapshot).
+type LabelStore interface {
+	SaveLabel(name, signature, template string) error
+	DeleteLabel(signature string) error
+}
+
+// Options configures a Model.
+type Options struct {
+	Index  *analyze.Index
+	Labels []Label
+	Store  LabelStore
+	Doctor []string
+	NoAnim bool
+	Title  string // wordmark, defaults to "hist"
+}
 
 const animFrames = 18
 
@@ -62,33 +91,54 @@ type Model struct {
 	detailFrom   Mode
 	detailScroll int
 
+	// catalog
+	labels    map[string]Label
+	labStore  LabelStore
+	cats      []catEntry
+	catIdx    int
+	catScroll int
+	catFilter string
+	filtering bool
+	catAll    bool
+	form      *labelForm
+	confirm   *confirmBox
+	fam       []*analyze.Event
+	famTitle  string
+
 	doctor []string
 	label  string
 }
 
 // New builds the model over an index.
-func New(ix *analyze.Index, doctor []string, noAnim bool) *Model {
+func New(opts Options) *Model {
 	m := &Model{
-		th:     NewTheme(noColor()),
-		ix:     ix,
-		w:      100,
-		h:      32,
-		now:    time.Now(),
-		frame:  1,
-		noAnim: noAnim,
-		doctor: doctor,
+		th:       NewTheme(noColor()),
+		ix:       opts.Index,
+		w:        100,
+		h:        32,
+		now:      time.Now(),
+		frame:    1,
+		noAnim:   opts.NoAnim,
+		doctor:   opts.Doctor,
+		label:    opts.Title,
+		labels:   map[string]Label{},
+		labStore: opts.Store,
 	}
-	if n := len(ix.Days); n > 0 {
-		last := ix.Days[n-1].Date
+	for _, l := range opts.Labels {
+		m.labels[l.Signature] = l
+	}
+	if n := len(m.ix.Days); n > 0 {
+		last := m.ix.Days[n-1].Date
 		m.sel = last
 	} else {
 		t := m.now
 		m.sel = time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.Local)
 	}
-	if noAnim {
+	if opts.NoAnim {
 		m.frame = 999
 	}
 	m.layoutGrid()
+	m.buildCatalog()
 	return m
 }
 
@@ -148,8 +198,18 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.mode == ModeSearch {
 			m.query += msg.String()
 			m.runSearch()
+		} else if m.mode == ModeCatalog && m.filtering {
+			m.catFilter += msg.String()
+			m.clampCat()
+		} else if m.mode == ModeForm {
+			m.form.insert(msg.String())
 		}
 		return m, nil
+	case runDoneMsg:
+		if msg.err != nil {
+			return m, m.flash("run failed: " + msg.err.Error())
+		}
+		return m, m.flash("command finished")
 	case tea.KeyPressMsg:
 		return m.key(msg)
 	}
@@ -170,6 +230,14 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.keyDay(k)
 	case ModeDetail:
 		return m.keyDetail(k)
+	case ModeCatalog:
+		return m.keyCatalog(k, msg)
+	case ModeFamily:
+		return m.keyFamily(k)
+	case ModeForm:
+		return m.keyForm(k, msg)
+	case ModeConfirm:
+		return m.keyConfirm(k)
 	case ModeHelp:
 		if k == "esc" || k == "q" || k == "?" || k == "enter" || k == " " {
 			m.mode = m.from
@@ -191,6 +259,12 @@ func (m *Model) keyTimeline(k string) (tea.Model, tea.Cmd) {
 		m.query = ""
 		m.hits = nil
 		m.listIdx, m.listScroll = 0, 0
+	case "c":
+		m.mode = ModeCatalog
+		m.catFilter = ""
+		m.filtering = false
+		m.buildCatalog()
+		m.clampCat()
 	case "left", "h":
 		m.shiftDay(-1)
 	case "right", "l":
@@ -304,6 +378,10 @@ func (m *Model) keyDetail(k string) (tea.Model, tea.Cmd) {
 		m.stepDetail(1)
 	case "p":
 		m.stepDetail(-1)
+	case "r":
+		if m.detail != nil {
+			return m.askRun(m.detail.Cmd, m.detail.CWD)
+		}
 	case "?":
 		m.from = ModeDetail
 		m.mode = ModeHelp
@@ -506,6 +584,9 @@ func (m *Model) listLen() int {
 	if m.mode == ModeSearch {
 		return len(m.hits)
 	}
+	if m.mode == ModeFamily {
+		return len(m.fam)
+	}
 	return len(m.dayEvents())
 }
 
@@ -531,6 +612,10 @@ func (m *Model) currentEvent() *analyze.Event {
 		evs := m.dayEvents()
 		if m.listIdx >= 0 && m.listIdx < len(evs) {
 			return evs[m.listIdx]
+		}
+	case ModeFamily:
+		if m.listIdx >= 0 && m.listIdx < len(m.fam) {
+			return m.fam[m.listIdx]
 		}
 	}
 	return nil

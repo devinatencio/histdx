@@ -52,6 +52,14 @@ func (m *Model) render() []string {
 		lines = m.viewDetail()
 	case ModeHelp:
 		lines = m.viewHelp()
+	case ModeCatalog:
+		lines = m.viewCatalog()
+	case ModeFamily:
+		lines = m.viewFamily()
+	case ModeForm:
+		lines = m.viewForm()
+	case ModeConfirm:
+		lines = m.viewConfirm()
 	default:
 		lines = m.viewTimeline()
 	}
@@ -120,6 +128,7 @@ func (m *Model) viewTimeline() []string {
 		key("←→"), "day",
 		key("j/k"), "week",
 		key("/"), "search",
+		key("c"), "catalog",
 		key("enter"), "day view",
 		key("t"), "today",
 		key("?"), "help",
@@ -825,8 +834,11 @@ func (m *Model) viewHelp() []string {
 		{"t", "jump to today"},
 		{"enter", "open the day's commands"},
 		{"/", "search everything"},
+		{"c", "catalog: everything you can do"},
 		{"y", "copy day / command"},
 		{"n p", "next / previous command (detail)"},
+		{"r", "run a command (asks first)"},
+		{"l / e", "label a command family"},
 		{"esc", "back"},
 		{"q", "quit"},
 	}
@@ -893,9 +905,15 @@ func (m *Model) footerWith(right string, pairs ...string) string {
 	if right != "" {
 		rightS = th.Good.Render(right)
 	}
-	// Narrow terminals get fewer hints, never a truncated one.
+	// Narrow terminals get fewer hints, never a truncated one. The final pair is
+	// always kept (quit/back), because losing the way out is worse than losing
+	// a reminder.
 	for len(parts) > 1 && lipgloss.Width(strings.Join(parts, sep))+lipgloss.Width(rightS)+2 > m.w {
-		parts = parts[:len(parts)-1]
+		if len(parts) <= 2 {
+			parts = parts[:1]
+			break
+		}
+		parts = append(parts[:len(parts)-2], parts[len(parts)-1])
 	}
 	left := strings.Join(parts, sep)
 	if rightS != "" {
@@ -1000,6 +1018,14 @@ func padRight(s string, w int) string {
 		return s
 	}
 	return s + strings.Repeat(" ", gap)
+}
+
+func padLeft(s string, w int) string {
+	gap := w - lipgloss.Width(s)
+	if gap <= 0 {
+		return s
+	}
+	return strings.Repeat(" ", gap) + s
 }
 
 // clip truncates a plain or styled string to w visible cells.

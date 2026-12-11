@@ -1,0 +1,227 @@
+package tui
+
+import (
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"hist/internal/analyze"
+	"hist/internal/store"
+)
+
+type fakeStore struct {
+	saved   []string
+	deleted []string
+}
+
+func (f *fakeStore) SaveLabel(name, signature, template string) error {
+	f.saved = append(f.saved, signature)
+	return nil
+}
+
+func (f *fakeStore) DeleteLabel(signature string) error {
+	f.deleted = append(f.deleted, signature)
+	return nil
+}
+
+func testIndex() *analyze.Index {
+	base := time.Now().Add(-72 * time.Hour).Unix()
+	var evs []store.Event
+	i := int64(1)
+	add := func(cmd, cwd string, exit int) {
+		evs = append(evs, store.Event{ID: i, TS: base + i*60, Cmd: cmd, CWD: cwd, Exit: exit, Source: "test"})
+		i++
+	}
+	add("docker compose up -d", "/tmp/app", 0)
+	add("docker compose up -d", "/tmp/app", 0)
+	add("docker compose up api", "/tmp/app", 1)
+	add("docker compose logs api", "/tmp/app", 0)
+	add("kubectl rollout restart deploy/api -n prod", "/tmp/app", 0)
+	add("cd /tmp/app", "/tmp/app", 0)
+	return analyze.Build(evs)
+}
+
+func newTestModel(ls LabelStore) *Model {
+	return New(Options{Index: testIndex(), Store: ls, NoAnim: true})
+}
+
+func findCat(m *Model, sig string) int {
+	for i, c := range m.visibleCats() {
+		if c.sig == sig {
+			return i
+		}
+	}
+	return -1
+}
+
+func TestCatalogHidesNavigationByDefault(t *testing.T) {
+	m := newTestModel(nil)
+	m.ShowCatalog()
+	if findCat(m, "cd") >= 0 {
+		t.Fatal("navigation family should be hidden")
+	}
+	if findCat(m, "docker compose up") < 0 {
+		t.Fatal("docker family missing")
+	}
+	m.keyCatalog("a", tea.KeyPressMsg{})
+	if findCat(m, "cd") < 0 {
+		t.Fatal("navigation family should appear after pressing a")
+	}
+}
+
+func TestCatalogLabelLifecycle(t *testing.T) {
+	fs := &fakeStore{}
+	m := newTestModel(fs)
+	m.ShowCatalog()
+
+	idx := findCat(m, "docker compose up")
+	if idx < 0 {
+		t.Fatal("docker compose up family missing")
+	}
+	m.catIdx = idx
+
+	// Open the editor; defaults should be prefilled.
+	m.keyCatalog("l", tea.KeyPressMsg{})
+	if m.mode != ModeForm {
+		t.Fatalf("mode = %v, want form", m.mode)
+	}
+	if got := string(m.form.fields[0]); got != "docker compose up" {
+		t.Fatalf("default name = %q", got)
+	}
+	if got := string(m.form.fields[1]); got != "docker compose up -d" {
+		t.Fatalf("default template = %q", got)
+	}
+
+	// Save.
+	m.keyForm("enter", tea.KeyPressMsg{})
+	if m.mode != ModeCatalog {
+		t.Fatalf("mode after save = %v", m.mode)
+	}
+	if len(fs.saved) != 1 || fs.saved[0] != "docker compose up" {
+		t.Fatalf("saved = %+v", fs.saved)
+	}
+	if _, ok := m.labels["docker compose up"]; !ok {
+		t.Fatal("label not stored in memory")
+	}
+	if findCat(m, "docker compose up") != 0 {
+		t.Fatal("labeled family should sort first")
+	}
+
+	// Remove it, with confirmation.
+	m.keyCatalog("x", tea.KeyPressMsg{})
+	if m.mode != ModeConfirm {
+		t.Fatalf("mode = %v, want confirm", m.mode)
+	}
+	m.keyConfirm("enter")
+	if len(fs.deleted) != 1 || fs.deleted[0] != "docker compose up" {
+		t.Fatalf("deleted = %+v", fs.deleted)
+	}
+	if _, ok := m.labels["docker compose up"]; ok {
+		t.Fatal("label still in memory")
+	}
+}
+
+func TestCatalogRunRequiresConfirmation(t *testing.T) {
+	m := newTestModel(nil)
+	m.ShowCatalog()
+	m.catIdx = findCat(m, "kubectl rollout restart")
+
+	m.keyCatalog("r", tea.KeyPressMsg{})
+	if m.mode != ModeConfirm {
+		t.Fatalf("mode = %v, want confirm", m.mode)
+	}
+	if m.confirm == nil || m.confirm.cmd == "" {
+		t.Fatal("confirm box not populated")
+	}
+	// Escaping must not run anything.
+	nm, cmd := m.keyConfirm("esc")
+	if cmd != nil {
+		t.Fatal("escape returned a command")
+	}
+	if nm.(*Model).mode != ModeCatalog {
+		t.Fatalf("mode = %v, want catalog", nm.(*Model).mode)
+	}
+}
+
+func TestCatalogBlocksTemplatePlaceholders(t *testing.T) {
+	m := newTestModel(nil)
+	m.ShowCatalog()
+	if _, cmd := m.askRun("docker run {image}", ""); cmd == nil {
+		t.Fatal("expected a status command")
+	}
+	if m.mode == ModeConfirm {
+		t.Fatal("placeholder template should not open a run confirm")
+	}
+	if m.status == "" {
+		t.Fatal("expected a status message")
+	}
+}
+
+func TestFamilyListAndDetail(t *testing.T) {
+	m := newTestModel(nil)
+	m.ShowCatalog()
+	m.catIdx = findCat(m, "docker compose up")
+	m.keyCatalog("enter", tea.KeyPressMsg{})
+	if m.mode != ModeFamily {
+		t.Fatalf("mode = %v", m.mode)
+	}
+	if len(m.fam) != 3 {
+		t.Fatalf("family events = %d, want 3", len(m.fam))
+	}
+	m.keyFamily("enter")
+	if m.mode != ModeDetail {
+		t.Fatalf("mode = %v, want detail", m.mode)
+	}
+	if m.detail == nil || m.detail.Cmd == "" {
+		t.Fatal("detail not set")
+	}
+	m.keyDetail("esc")
+	if m.mode != ModeFamily {
+		t.Fatalf("back mode = %v, want family", m.mode)
+	}
+}
+
+func TestFamilyClustering(t *testing.T) {
+	cases := map[string]string{
+		"docker compose up -d":                       "docker compose up",
+		"docker compose up api":                      "docker compose up",
+		"docker compose logs -f api":                 "docker compose logs",
+		"git commit -m x":                            "git commit",
+		"git -C /tmp/repo status":                    "git",
+		"kubectl rollout restart deploy/api -n prod": "kubectl rollout restart",
+		"kubectl get pods -n prod":                   "kubectl get",
+		"go test ./... -race":                        "go test",
+		"ls -la":                                     "ls",
+		"sudo docker ps":                             "docker ps",
+		"brew services restart postgresql@16":        "brew services restart",
+	}
+	for cmd, want := range cases {
+		if got := analyze.Family(cmd); got != want {
+			t.Errorf("Family(%q) = %q, want %q", cmd, got, want)
+		}
+	}
+}
+
+func TestClusterStats(t *testing.T) {
+	ix := testIndex()
+	cl := ix.ClusterBySig["docker compose up"]
+	if cl == nil {
+		t.Fatal("cluster missing")
+	}
+	if cl.N != 3 {
+		t.Fatalf("N = %d, want 3", cl.N)
+	}
+	if cl.Known != 3 || cl.Fails != 1 {
+		t.Fatalf("known/fails = %d/%d", cl.Known, cl.Fails)
+	}
+	if sr := cl.SuccessRate(); sr != 66 {
+		t.Fatalf("success rate = %d, want 66", sr)
+	}
+	if cl.TopVariant() != "docker compose up -d" {
+		t.Fatalf("top variant = %q", cl.TopVariant())
+	}
+	if len(cl.Variants) != 2 {
+		t.Fatalf("variants = %d, want 2", len(cl.Variants))
+	}
+}

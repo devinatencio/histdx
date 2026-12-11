@@ -55,6 +55,9 @@ type Index struct {
 	HasCWD   bool
 	pos      map[int64]int
 	levels   [5]int
+
+	Clusters     []*Cluster
+	ClusterBySig map[string]*Cluster
 }
 
 // Build indexes events (which must be sorted by time).
@@ -108,6 +111,7 @@ func Build(raw []store.Event) *Index {
 		d.Dirs = topN(countDirs(d.Events), 4)
 	}
 	ix.computeLevels()
+	ix.buildClusters()
 	return ix
 }
 

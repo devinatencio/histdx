@@ -18,7 +18,7 @@ import (
 	"hist/internal/tui"
 )
 
-const version = "0.1.0"
+const version = "0.2.0"
 
 func main() {
 	args, noAnim := parseFlags(os.Args[1:])
@@ -40,6 +40,8 @@ func main() {
 		runImport(db)
 	case "doctor":
 		runDoctor(db)
+	case "label", "labels":
+		runLabel(db, args[1:])
 	case "demo":
 		runDemo(noAnim)
 	case "stats":
@@ -84,6 +86,9 @@ usage:
   hist import       import history from zsh, bash, fish, atuin or mcfly
   hist doctor       check how much history you are actually keeping
   hist stats        print a plain-text summary
+  hist label list   list named command families
+  hist label add "deploy prod" "docker compose up" "docker compose -f prod.yml up -d"
+  hist label rm "docker compose up"
   hist version
 
 flags:
@@ -115,10 +120,40 @@ func runTUI(db *store.DB, noAnim bool) {
 		return
 	}
 	notes := doctorNotes(db, ix)
-	p := tea.NewProgram(tui.New(ix, notes, noAnim))
+	m := tui.New(tui.Options{
+		Index:  ix,
+		Labels: loadLabels(db),
+		Store:  labelStore{db: db},
+		Doctor: notes,
+		NoAnim: noAnim,
+	})
+	p := tea.NewProgram(m)
 	if _, err := p.Run(); err != nil {
 		fatal("%v", err)
 	}
+}
+
+// labelStore adapts the database to the TUI's persistence interface.
+type labelStore struct{ db *store.DB }
+
+func (l labelStore) SaveLabel(name, signature, template string) error {
+	return l.db.SaveLabel(store.Label{Name: name, Signature: signature, Template: template})
+}
+
+func (l labelStore) DeleteLabel(signature string) error {
+	return l.db.DeleteLabel(signature)
+}
+
+func loadLabels(db *store.DB) []tui.Label {
+	ls, err := db.Labels()
+	if err != nil {
+		return nil
+	}
+	out := make([]tui.Label, 0, len(ls))
+	for _, l := range ls {
+		out = append(out, tui.Label{Name: l.Name, Signature: l.Signature, Template: l.Template, CreatedAt: l.CreatedAt})
+	}
+	return out
 }
 
 func importAndReport(db *store.DB) error {
@@ -256,6 +291,44 @@ func runDoctor(db *store.DB) {
 	fmt.Println(dim("  this only affects the future — commands already dropped cannot be recovered."))
 }
 
+func runLabel(db *store.DB, args []string) {
+	if len(args) == 0 || args[0] == "list" {
+		ls, err := db.Labels()
+		if err != nil {
+			fatal("%v", err)
+		}
+		if len(ls) == 0 {
+			fmt.Println("no labels yet — press l in the catalog, or:")
+			fmt.Println(`  hist label add "deploy prod" "docker compose up" "docker compose -f prod.yml up -d"`)
+			return
+		}
+		for _, l := range ls {
+			fmt.Printf("  %-22s %-28s %s\n", bold(l.Name), l.Signature, dim(l.Template))
+		}
+		return
+	}
+	switch args[0] {
+	case "add", "set":
+		if len(args) < 4 {
+			fatal(`usage: hist label add "deploy prod" "docker compose up" "docker compose up -d"`)
+		}
+		if err := db.SaveLabel(store.Label{Name: args[1], Signature: args[2], Template: args[3]}); err != nil {
+			fatal("%v", err)
+		}
+		fmt.Printf("saved %s → %s\n", bold(args[1]), args[2])
+	case "rm", "remove", "delete":
+		if len(args) < 2 {
+			fatal("usage: hist label rm <signature>")
+		}
+		if err := db.DeleteLabel(args[1]); err != nil {
+			fatal("%v", err)
+		}
+		fmt.Printf("removed label for %s\n", args[1])
+	default:
+		fatal("unknown label command %q (use list, add or rm)", args[0])
+	}
+}
+
 func runStats(db *store.DB) {
 	ix, err := loadIndex(db)
 	if err != nil {
@@ -312,10 +385,31 @@ func runSnapshot(db *store.DB, args []string) {
 	demo := false
 	open := ""
 	dayStr := ""
+	catalog := false
+	family := ""
+	labelSig := ""
+	runSig := ""
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
 		case "--demo":
 			demo = true
+		case "--catalog":
+			catalog = true
+		case "--label":
+			if i+1 < len(args) {
+				labelSig = args[i+1]
+				i++
+			}
+		case "--run":
+			if i+1 < len(args) {
+				runSig = args[i+1]
+				i++
+			}
+		case "--family":
+			if i+1 < len(args) {
+				family = args[i+1]
+				i++
+			}
 		case "--open":
 			if i+1 < len(args) {
 				open = args[i+1]
@@ -350,9 +444,26 @@ func runSnapshot(db *store.DB, args []string) {
 	if demo {
 		ix = analyze.Build(generateYear())
 	}
-	m := tui.New(ix, doctorNotes(db, ix), true)
+	opts := tui.Options{Index: ix, Doctor: doctorNotes(db, ix), NoAnim: true}
 	if demo {
-		m.SetLabel("hist demo")
+		opts.Title = "hist demo"
+		opts.Labels = demoLabels()
+	} else {
+		opts.Labels = loadLabels(db)
+		opts.Store = labelStore{db: db}
+	}
+	m := tui.New(opts)
+	if catalog {
+		m.ShowCatalog()
+	}
+	if family != "" {
+		m.ShowFamily(family)
+	}
+	if labelSig != "" {
+		m.ShowLabelForm(labelSig)
+	}
+	if runSig != "" {
+		m.ShowRunConfirm(runSig)
 	}
 	if open != "" {
 		if hits := ix.Search(open, 1); len(hits) > 0 {

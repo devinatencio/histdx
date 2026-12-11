@@ -1,0 +1,840 @@
+package tui
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"sort"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+
+	"hist/internal/analyze"
+)
+
+type catEntry struct {
+	sig   string
+	name  string
+	tpl   string
+	cl    *analyze.Cluster
+	label bool
+}
+
+const (
+	confirmRun = iota
+	confirmDelete
+)
+
+type confirmBox struct {
+	kind  int
+	cmd   string
+	dir   string
+	sig   string
+	label string
+	from  Mode
+}
+
+type labelForm struct {
+	sig      string
+	fields   [2][]rune
+	cursors  [2]int
+	field    int
+	err      string
+	existing bool
+}
+
+func (f *labelForm) insert(s string) {
+	r := []rune(s)
+	i := f.cursors[f.field]
+	f.fields[f.field] = append(f.fields[f.field][:i], append(r, f.fields[f.field][i:]...)...)
+	f.cursors[f.field] = i + len(r)
+}
+
+func (f *labelForm) backspace() {
+	i := f.cursors[f.field]
+	if i == 0 {
+		return
+	}
+	f.fields[f.field] = append(f.fields[f.field][:i-1], f.fields[f.field][i:]...)
+	f.cursors[f.field] = i - 1
+}
+
+func (f *labelForm) del() {
+	i := f.cursors[f.field]
+	if i >= len(f.fields[f.field]) {
+		return
+	}
+	f.fields[f.field] = append(f.fields[f.field][:i], f.fields[f.field][i+1:]...)
+}
+
+// ---------------------------------------------------------------- state
+
+func (m *Model) buildCatalog() {
+	m.cats = m.cats[:0]
+	var labeled, plain []catEntry
+	for _, cl := range m.ix.Clusters {
+		if l, ok := m.labels[cl.Sig]; ok {
+			labeled = append(labeled, catEntry{sig: cl.Sig, name: l.Name, tpl: l.Template, cl: cl, label: true})
+		} else {
+			plain = append(plain, catEntry{sig: cl.Sig, name: cl.Sig, tpl: cl.TopVariant(), cl: cl})
+		}
+	}
+	// Labels whose family no longer exists still need a way to be removed.
+	for sig, l := range m.labels {
+		if m.ix.ClusterBySig[sig] == nil {
+			labeled = append(labeled, catEntry{sig: sig, name: l.Name, tpl: l.Template, label: true})
+		}
+	}
+	sort.Slice(labeled, func(i, j int) bool { return strings.ToLower(labeled[i].name) < strings.ToLower(labeled[j].name) })
+	m.cats = append(labeled, plain...)
+}
+
+func (m *Model) visibleCats() []catEntry {
+	base := m.cats
+	if m.catFilter != "" {
+		q := strings.ToLower(m.catFilter)
+		out := make([]catEntry, 0, len(base))
+		for _, c := range base {
+			hay := strings.ToLower(c.name + " " + c.sig + " " + c.tpl)
+			if strings.Contains(hay, q) {
+				out = append(out, c)
+			}
+		}
+		return out
+	}
+	if m.catAll {
+		return base
+	}
+	out := make([]catEntry, 0, len(base))
+	for _, c := range base {
+		if !c.label && navFamilies[c.sig] {
+			continue
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// navFamilies are commands that move you around rather than do work. They
+// dominate raw counts and make a catalog useless, so they are hidden by
+// default (`a` shows everything).
+var navFamilies = map[string]bool{
+	"cd": true, "ls": true, "lsx": true, "lsd": true, "lsa": true, "lla": true, "ll": true,
+	"la": true, "pwd": true, "clear": true, "exit": true, "logout": true, "history": true,
+	"echo": true, "export": true, "source": true, "alias": true, "unalias": true,
+	"unset": true, "set": true, "which": true, "type": true, "true": true, "false": true,
+	"sleep": true, "man": true, "help": true, "open": true,
+}
+
+func (m *Model) catSel() *catEntry {
+	v := m.visibleCats()
+	if m.catIdx < 0 || m.catIdx >= len(v) {
+		return nil
+	}
+	c := v[m.catIdx]
+	return &c
+}
+
+func (m *Model) clampCat() {
+	n := len(m.visibleCats())
+	if n == 0 {
+		m.catIdx, m.catScroll = 0, 0
+		return
+	}
+	if m.catIdx >= n {
+		m.catIdx = n - 1
+	}
+	if m.catIdx < 0 {
+		m.catIdx = 0
+	}
+	h := m.catListHeight()
+	if m.catIdx < m.catScroll {
+		m.catScroll = m.catIdx
+	}
+	if m.catIdx >= m.catScroll+h {
+		m.catScroll = m.catIdx - h + 1
+	}
+	if m.catScroll < 0 {
+		m.catScroll = 0
+	}
+}
+
+func (m *Model) catListHeight() int {
+	h := m.h - 5
+	if h < 1 {
+		h = 1
+	}
+	return h
+}
+
+func (m *Model) moveCat(d int) {
+	m.catIdx += d
+	m.clampCat()
+	// Keep the cursor on screen when jumping with g/G.
+	h := m.catListHeight()
+	if m.catIdx < m.catScroll {
+		m.catScroll = m.catIdx
+	}
+	if m.catIdx >= m.catScroll+h {
+		m.catScroll = m.catIdx - h + 1
+	}
+}
+
+func (m *Model) openFamily() {
+	c := m.catSel()
+	if c == nil {
+		return
+	}
+	m.fam = m.ix.EventsFor(c.sig)
+	m.famTitle = c.name
+	m.listIdx, m.listScroll = 0, 0
+	m.mode = ModeFamily
+}
+
+func (m *Model) openForm() {
+	c := m.catSel()
+	if c == nil {
+		return
+	}
+	f := &labelForm{sig: c.sig, existing: c.label}
+	name := c.name
+	if !c.label {
+		name = c.sig
+	}
+	tpl := c.tpl
+	if tpl == "" && c.cl != nil {
+		tpl = c.cl.TopVariant()
+	}
+	f.fields[0] = []rune(name)
+	f.fields[1] = []rune(tpl)
+	f.cursors[0] = len(f.fields[0])
+	f.cursors[1] = len(f.fields[1])
+	m.form = f
+	m.mode = ModeForm
+}
+
+func (m *Model) askRun(cmd, dir string) (tea.Model, tea.Cmd) {
+	if cmd == "" {
+		return m, m.flash("nothing to run")
+	}
+	if strings.Contains(cmd, "{") {
+		return m, m.flash("template has {placeholders} — y copies it for editing")
+	}
+	m.confirm = &confirmBox{kind: confirmRun, cmd: cmd, dir: dir, from: m.mode}
+	m.mode = ModeConfirm
+	return m, nil
+}
+
+func (m *Model) askDelete() (tea.Model, tea.Cmd) {
+	c := m.catSel()
+	if c == nil || !c.label {
+		return m, m.flash("nothing to remove")
+	}
+	m.confirm = &confirmBox{kind: confirmDelete, sig: c.sig, label: c.name, from: ModeCatalog}
+	m.mode = ModeConfirm
+	return m, nil
+}
+
+// ---------------------------------------------------------------- keys
+
+func (m *Model) keyCatalog(k string, msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	if m.filtering {
+		switch k {
+		case "esc":
+			m.filtering = false
+			m.clampCat()
+		case "enter":
+			m.filtering = false
+			if len(m.visibleCats()) > 0 {
+				m.openFamily()
+			}
+		case "backspace":
+			m.catFilter = trimLastRune(m.catFilter)
+			m.clampCat()
+		case "ctrl+u":
+			m.catFilter = ""
+			m.clampCat()
+		default:
+			if t := printable(msg); t != "" {
+				m.catFilter += t
+				m.clampCat()
+			}
+		}
+		return m, nil
+	}
+	switch k {
+	case "esc", "q":
+		m.mode = ModeTimeline
+	case "j", "down":
+		m.moveCat(1)
+	case "k", "up":
+		m.moveCat(-1)
+	case "ctrl+d":
+		m.moveCat(8)
+	case "ctrl+u":
+		m.moveCat(-8)
+	case "g":
+		m.catIdx = 0
+		m.clampCat()
+	case "G":
+		m.catIdx = len(m.visibleCats()) - 1
+		m.clampCat()
+	case "enter":
+		m.openFamily()
+	case "/":
+		m.filtering = true
+		m.catFilter = ""
+		m.clampCat()
+	case "y":
+		if c := m.catSel(); c != nil {
+			return m.copy(c.tpl)
+		}
+	case "r":
+		if c := m.catSel(); c != nil {
+			dir := ""
+			if c.cl != nil {
+				dir = c.cl.TopCWD
+			}
+			return m.askRun(c.tpl, dir)
+		}
+	case "l", "e":
+		m.openForm()
+	case "x":
+		return m.askDelete()
+	case "a":
+		m.catAll = !m.catAll
+		m.clampCat()
+		if m.catAll {
+			return m, m.flash("showing navigation commands")
+		}
+		return m, m.flash("hiding navigation commands")
+	case "?":
+		m.from = ModeCatalog
+		m.mode = ModeHelp
+	}
+	return m, nil
+}
+
+func (m *Model) keyFamily(k string) (tea.Model, tea.Cmd) {
+	switch k {
+	case "esc", "q":
+		m.mode = ModeCatalog
+	case "j", "down":
+		m.moveCursor(1)
+	case "k", "up":
+		m.moveCursor(-1)
+	case "g":
+		m.listIdx = 0
+		m.clampScroll()
+	case "G":
+		m.listIdx = len(m.fam) - 1
+		m.clampScroll()
+	case "enter":
+		if ev := m.currentEvent(); ev != nil {
+			m.openDetail(ev, ModeFamily)
+		}
+	case "y":
+		if ev := m.currentEvent(); ev != nil {
+			return m.copy(ev.Cmd)
+		}
+	case "r":
+		if ev := m.currentEvent(); ev != nil {
+			return m.askRun(ev.Cmd, ev.CWD)
+		}
+	case "?":
+		m.from = ModeFamily
+		m.mode = ModeHelp
+	}
+	return m, nil
+}
+
+func (m *Model) keyForm(k string, msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	f := m.form
+	if f == nil {
+		m.mode = ModeCatalog
+		return m, nil
+	}
+	switch k {
+	case "esc":
+		m.form = nil
+		m.mode = ModeCatalog
+	case "tab", "shift+tab", "down", "up":
+		f.field = (f.field + 1) % 2
+		f.err = ""
+	case "enter":
+		return m.saveForm()
+	case "left":
+		if f.cursors[f.field] > 0 {
+			f.cursors[f.field]--
+		}
+	case "right":
+		if f.cursors[f.field] < len(f.fields[f.field]) {
+			f.cursors[f.field]++
+		}
+	case "home", "ctrl+a":
+		f.cursors[f.field] = 0
+	case "end", "ctrl+e":
+		f.cursors[f.field] = len(f.fields[f.field])
+	case "backspace", "ctrl+h":
+		f.backspace()
+	case "delete":
+		f.del()
+	case "ctrl+u":
+		f.fields[f.field] = nil
+		f.cursors[f.field] = 0
+	default:
+		if t := printable(msg); t != "" {
+			f.insert(t)
+		}
+	}
+	return m, nil
+}
+
+func (m *Model) saveForm() (tea.Model, tea.Cmd) {
+	f := m.form
+	name := strings.TrimSpace(string(f.fields[0]))
+	tpl := strings.TrimSpace(string(f.fields[1]))
+	if name == "" {
+		f.err = "name cannot be empty"
+		return m, nil
+	}
+	if tpl == "" {
+		f.err = "template cannot be empty"
+		return m, nil
+	}
+	if m.labStore != nil {
+		if err := m.labStore.SaveLabel(name, f.sig, tpl); err != nil {
+			f.err = friendlyLabelErr(err)
+			return m, nil
+		}
+	}
+	m.labels[f.sig] = Label{Name: name, Signature: f.sig, Template: tpl, CreatedAt: time.Now().Unix()}
+	m.form = nil
+	m.mode = ModeCatalog
+	m.buildCatalog()
+	m.selectSig(f.sig)
+	return m, m.flash("saved label")
+}
+
+func (m *Model) selectSig(sig string) {
+	if sig == "" {
+		m.clampCat()
+		return
+	}
+	for i, c := range m.visibleCats() {
+		if c.sig == sig {
+			m.catIdx = i
+			m.clampCat()
+			return
+		}
+	}
+	m.clampCat()
+}
+
+func (m *Model) keyConfirm(k string) (tea.Model, tea.Cmd) {
+	c := m.confirm
+	if c == nil {
+		m.mode = ModeCatalog
+		return m, nil
+	}
+	switch k {
+	case "esc", "n", "q":
+		m.confirm = nil
+		m.mode = c.from
+	case "enter", "y":
+		m.confirm = nil
+		m.mode = c.from
+		if c.kind == confirmRun {
+			return m, m.runCommand(c.cmd, c.dir)
+		}
+		if m.labStore != nil {
+			if err := m.labStore.DeleteLabel(c.sig); err != nil {
+				return m, m.flash("remove failed: " + err.Error())
+			}
+		}
+		delete(m.labels, c.sig)
+		m.buildCatalog()
+		m.selectSig("")
+		return m, m.flash("label removed")
+	}
+	return m, nil
+}
+
+func (m *Model) runCommand(cmd, dir string) tea.Cmd {
+	shell := os.Getenv("SHELL")
+	if shell == "" {
+		shell = "/bin/sh"
+	}
+	c := exec.Command(shell, "-lc", cmd)
+	if dir != "" {
+		if fi, err := os.Stat(dir); err == nil && fi.IsDir() {
+			c.Dir = dir
+		}
+	}
+	return tea.ExecProcess(c, func(err error) tea.Msg { return runDoneMsg{err: err} })
+}
+
+func (m *Model) flash(s string) tea.Cmd {
+	m.status = s
+	m.statusSeq++
+	seq := m.statusSeq
+	return tea.Tick(2400*time.Millisecond, func(time.Time) tea.Msg { return statusMsg{seq} })
+}
+
+func friendlyLabelErr(err error) string {
+	msg := err.Error()
+	if strings.Contains(msg, "labels.name") {
+		return "that name is already used"
+	}
+	return msg
+}
+
+// ---------------------------------------------------------------- views
+
+func (m *Model) viewCatalog() []string {
+	th := m.th
+	labeled := 0
+	for _, c := range m.cats {
+		if c.label {
+			labeled++
+		}
+	}
+	lines := []string{m.header("catalog",
+		fmt.Sprintf("%d families", len(m.visibleCats())),
+		fmt.Sprintf("%d labeled", labeled))}
+
+	if m.filtering || m.catFilter != "" {
+		line := th.Dim.Render("/ ") + th.Text.Render(m.catFilter)
+		if m.filtering {
+			line += th.Accent.Render("█")
+		}
+		lines = append(lines, line)
+	} else if m.catAll {
+		lines = append(lines, th.Faint.Render("everything you can do, including navigation commands"))
+	} else {
+		lines = append(lines, th.Faint.Render("everything you can do  ·  navigation hidden (a shows all)"))
+	}
+	lines = append(lines, th.Faint.Render(strings.Repeat("─", min(m.w, 72))))
+
+	if len(m.visibleCats()) == 0 {
+		lines = append(lines, "", "  "+th.Dim.Render("no families match"))
+	} else if m.w >= 104 {
+		listW := m.w * 45 / 100
+		if listW < 44 {
+			listW = 44
+		}
+		if listW > 54 {
+			listW = 54
+		}
+		lines = append(lines, columns(m.catList(listW), m.catDetail(m.w-listW-3), listW, 3)...)
+	} else {
+		lines = append(lines, m.catList(m.w)...)
+	}
+
+	for len(lines) < m.h-1 {
+		lines = append(lines, "")
+	}
+	lines = append(lines, m.footer(
+		key("enter"), "commands",
+		key("y"), "copy",
+		key("r"), "run",
+		key("l"), "label",
+		key("x"), "remove",
+		key("a"), "nav",
+		key("esc"), "back",
+	))
+	return lines
+}
+
+func (m *Model) catList(width int) []string {
+	v := m.visibleCats()
+	h := m.catListHeight()
+	if h < 1 {
+		h = 1
+	}
+	end := m.catScroll + h
+	if end > len(v) {
+		end = len(v)
+	}
+	var out []string
+	for i := m.catScroll; i < end; i++ {
+		out = append(out, m.catRow(v[i], i == m.catIdx, width))
+	}
+	return out
+}
+
+func (m *Model) catRow(c catEntry, selected bool, width int) string {
+	name := c.name
+	if c.label {
+		name = "★ " + name
+	}
+	right := ""
+	if c.cl != nil {
+		rate := "—"
+		if sr := c.cl.SuccessRate(); sr >= 0 {
+			rate = fmt.Sprintf("%d%%", sr)
+		}
+		right = padLeft(fmt.Sprintf("×%d", c.cl.N), 5) + " " + padLeft(rate, 4)
+	} else if c.label {
+		right = padLeft("stale", 10)
+	}
+	nameW := width - 1 - lipgloss.Width(right) - 2
+	if nameW < 6 {
+		nameW = 6
+	}
+	name = clip(name, nameW)
+	body := " " + padRight(name, nameW) + " " + right
+	if selected {
+		return m.th.Marker.Render("▌") + m.th.RowSel.Render(clip(body, width-1))
+	}
+	if c.label {
+		return " " + m.th.Accent2.Render(padRight(name, nameW)) + " " + m.th.Dim.Render(right)
+	}
+	return " " + m.th.Text.Render(padRight(name, nameW)) + " " + m.th.Dim.Render(right)
+}
+
+func (m *Model) catDetail(width int) []string {
+	c := m.catSel()
+	if c == nil {
+		return nil
+	}
+	th := m.th
+	var out []string
+	title := c.name
+	if c.label {
+		title = "★ " + title
+	}
+	out = append(out, th.Accent.Render(clip(title, width)))
+	if c.name != c.sig {
+		out = append(out, th.Dim.Render(clip(c.sig, width)))
+	}
+
+	if c.cl == nil {
+		out = append(out, "", th.Dim.Render("no events for this family any more"))
+	} else {
+		meta := fmt.Sprintf("%d runs", c.cl.N)
+		if sr := c.cl.SuccessRate(); sr >= 0 {
+			meta += fmt.Sprintf("  ·  %d%% success", sr)
+		}
+		meta += "  ·  " + relTime(c.cl.Last)
+		out = append(out, "", th.Text.Render(clip(meta, width)))
+		if c.cl.TopCWD != "" {
+			out = append(out, th.Dim.Render(clip("usually in "+analyze.ShortHome(c.cl.TopCWD), width)))
+		}
+	}
+
+	if c.label {
+		out = append(out, "", th.Faint.Render("TEMPLATE"), th.Good.Render(clip(c.tpl, width)))
+	} else {
+		out = append(out, "", th.Faint.Render("TOP VARIANT"), th.Good.Render(clip(c.tpl, width)))
+		out = append(out, th.Faint.Render("press l to name this family"))
+	}
+
+	if c.cl != nil && len(c.cl.Variants) > 1 {
+		out = append(out, "", th.Faint.Render("VARIANTS"))
+		for _, v := range c.cl.Variants {
+			mark := ""
+			if v.Fails > 0 {
+				mark = th.Bad.Render(" ✗")
+			}
+			out = append(out, fmt.Sprintf("%s %s%s",
+				th.Faint.Render(fmt.Sprintf("×%-3d", v.N)),
+				th.Dim.Render(clip(v.Cmd, width-7)), mark))
+		}
+	}
+	return out
+}
+
+func (m *Model) viewFamily() []string {
+	th := m.th
+	title := m.famTitle
+	if title == "" {
+		title = "family"
+	}
+	lines := []string{m.header(title, fmt.Sprintf("%d commands", len(m.fam))), ""}
+	if len(m.fam) == 0 {
+		lines = append(lines, th.Dim.Render("no commands in this family"))
+	}
+	h := m.listHeight()
+	end := m.listScroll + h
+	if end > len(m.fam) {
+		end = len(m.fam)
+	}
+	for i := m.listScroll; i < end; i++ {
+		lines = append(lines, m.rowLine(m.fam[i], i == m.listIdx, false, m.w, 1))
+	}
+	for len(lines) < m.h-1 {
+		lines = append(lines, "")
+	}
+	lines = append(lines, m.footer(
+		key("enter"), "details",
+		key("y"), "copy",
+		key("r"), "run",
+		key("esc"), "back",
+	))
+	return lines
+}
+
+func (m *Model) viewForm() []string {
+	f := m.form
+	if f == nil {
+		return m.viewCatalog()
+	}
+	th := m.th
+	lines := []string{m.header("label", clip(f.sig, m.w-30)), ""}
+	lines = append(lines, "  "+th.Text.Render("Name this command family, then make the template yours."))
+	lines = append(lines, "  "+th.Dim.Render("The template is what gets copied or run. It can differ from the signature."))
+	lines = append(lines, "")
+
+	names := [2]string{"name", "template"}
+	width := m.w - 16
+	if width < 20 {
+		width = 20
+	}
+	for i, label := range names {
+		style := th.Dim
+		mark := "  "
+		if i == f.field {
+			style = th.Accent
+			mark = th.Marker.Render("▌ ")
+		}
+		lines = append(lines, mark+style.Render(padRight(label, 10))+fieldView(f.fields[i], f.cursors[i], width, th, i == f.field))
+	}
+
+	lines = append(lines, "")
+	if c := m.ix.ClusterBySig[f.sig]; c != nil {
+		lines = append(lines, "  "+th.Faint.Render(fmt.Sprintf("%d runs  ·  %s", c.N, relTime(c.Last))))
+	}
+	lines = append(lines, "")
+	if f.err != "" {
+		lines = append(lines, "  "+th.Bad.Render(f.err))
+		lines = append(lines, "")
+	}
+	lines = append(lines, "  "+th.Dim.Render("tab switches field  ·  enter saves  ·  esc cancels"))
+	for len(lines) < m.h-1 {
+		lines = append(lines, "")
+	}
+	lines = append(lines, m.footer(
+		key("tab"), "field",
+		key("enter"), "save",
+		key("esc"), "cancel",
+	))
+	return lines
+}
+
+// fieldView renders an editable line with a block cursor, scrolling the window
+// so the cursor is always visible.
+func fieldView(runes []rune, cursor, width int, th *Theme, active bool) string {
+	if cursor < 0 {
+		cursor = 0
+	}
+	if cursor > len(runes) {
+		cursor = len(runes)
+	}
+	start := 0
+	if cursor >= width {
+		start = cursor - width + 1
+	}
+	end := start + width
+	if end > len(runes) {
+		end = len(runes)
+	}
+	if start > len(runes) {
+		start = len(runes)
+	}
+	seg := string(runes[start:end])
+	if !active {
+		return th.Text.Render(seg)
+	}
+	pos := cursor - start
+	if pos > len([]rune(seg)) {
+		pos = len([]rune(seg))
+	}
+	runes2 := []rune(seg)
+	before := string(runes2[:pos])
+	var at, after string
+	if pos < len(runes2) {
+		at = "█"
+		after = string(runes2[pos+1:])
+	} else {
+		at = "█"
+	}
+	return th.Text.Render(before) + th.Accent.Render(at) + th.Text.Render(after)
+}
+
+func (m *Model) viewConfirm() []string {
+	c := m.confirm
+	if c == nil {
+		return m.viewCatalog()
+	}
+	th := m.th
+	lines := []string{m.header("confirm"), "", ""}
+	if c.kind == confirmDelete {
+		lines = append(lines, "  "+th.Bad.Render("REMOVE LABEL?"))
+		lines = append(lines, "")
+		lines = append(lines, "    "+th.Text.Render(c.label))
+		lines = append(lines, "    "+th.Dim.Render(c.sig))
+		lines = append(lines, "")
+		lines = append(lines, "  "+th.Dim.Render("The commands stay in the catalog; only the name is removed."))
+	} else {
+		lines = append(lines, "  "+th.Accent.Render("RUN THIS COMMAND?"))
+		lines = append(lines, "")
+		for _, l := range wrap(c.cmd, m.w-8) {
+			lines = append(lines, "    "+th.Text.Render(l))
+		}
+		if c.dir != "" {
+			lines = append(lines, "    "+th.Faint.Render("in "+analyze.ShortHome(c.dir)))
+		}
+	}
+	lines = append(lines, "", "")
+	if c.kind == confirmDelete {
+		lines = append(lines, "  "+th.Key.Render("[enter]")+th.Dim.Render(" remove    ")+th.Key.Render("[esc]")+th.Dim.Render(" cancel"))
+	} else {
+		lines = append(lines, "  "+th.Key.Render("[enter]")+th.Dim.Render(" run    ")+th.Key.Render("[esc]")+th.Dim.Render(" cancel"))
+	}
+	for len(lines) < m.h-1 {
+		lines = append(lines, "")
+	}
+	lines = append(lines, m.footer(key("enter"), "confirm", key("esc"), "cancel"))
+	return lines
+}
+
+// ShowCatalog opens the catalog screen (snapshot/testing).
+func (m *Model) ShowCatalog() {
+	m.mode = ModeCatalog
+	m.buildCatalog()
+	m.clampCat()
+}
+
+// ShowLabelForm opens the label editor for a family (snapshot/testing).
+func (m *Model) ShowLabelForm(sig string) {
+	m.ShowCatalog()
+	m.selectSig(sig)
+	m.openForm()
+}
+
+// ShowRunConfirm opens the run confirmation for a family (snapshot/testing).
+func (m *Model) ShowRunConfirm(sig string) {
+	m.ShowCatalog()
+	m.selectSig(sig)
+	if c := m.catSel(); c != nil {
+		dir := ""
+		if c.cl != nil {
+			dir = c.cl.TopCWD
+		}
+		m.askRun(c.tpl, dir)
+	}
+}
+
+// ShowFamily opens one family's command list (snapshot/testing).
+func (m *Model) ShowFamily(sig string) {
+	m.fam = m.ix.EventsFor(sig)
+	m.famTitle = sig
+	if l, ok := m.labels[sig]; ok {
+		m.famTitle = l.Name
+	}
+	m.listIdx, m.listScroll = 0, 0
+	m.mode = ModeFamily
+}

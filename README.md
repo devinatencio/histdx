@@ -29,6 +29,27 @@ Because you already have fuzzy search. `fzf`, `atuin`, `hishtory`, `mcfly` all d
 
 Secrets are scrubbed **at capture time**, before they are stored: tokens, `--password=`, `Authorization: Bearer`, JWTs, credentials in URLs. Your history is a credential leak with a search box; `hist` treats it that way.
 
+There is a fourth idea, and it is the one that turns this from a viewer into a tool: **the catalog**. Search answers "what did I run"; the catalog answers "what can I do here". It groups your commands into families (`docker compose up` ×84, `kubectl rollout restart` ×75), computes a success rate from exit codes, and lets you name the ones that matter:
+
+```
+hist demo  ·  catalog  ·  43 families  ·  4 labeled
+
+▌ ★ deploy api                            ×75   94%    ★ deploy api
+  ★ dev stack                             ×84   91%    kubectl rollout restart
+  ★ ship                                  ×74   93%
+  ★ sync                                  ×80   92%    75 runs · 94% success · 2d ago
+  go test                                ×320   92%    usually in ~/Code/vespid
+  ssh                                    ×249   93%
+  git add                                ×163   95%    TEMPLATE
+  git commit                             ×163   90%    kubectl rollout restart deploy/api -n prod
+  nvim                                   ×163   92%
+  psql                                   ×158   92%
+  git diff                               ×155   96%
+  rg                                     ×155   94%
+```
+
+Name a family, give it a template that differs from the raw signature, and it becomes a recipe you can copy or run. A template with `{placeholders}` is blocked from running until you fill it in — the tool never guesses what `{image}` means.
+
 ## Install
 
 ```sh
@@ -47,7 +68,15 @@ hist                  # open the timeline
 hist import           # (re)import zsh / bash / fish / atuin / mcfly
 hist doctor           # how much history are you actually keeping?
 hist stats            # plain-text summary for scripts
+hist label list       # named command families
 hist demo             # synthetic year of history, real DB untouched
+```
+
+Labels are also scriptable, which is handy from dotfiles:
+
+```sh
+hist label add "deploy prod" "docker compose up" "docker compose -f prod.yml up -d"
+hist label rm "docker compose up"
 ```
 
 ## Keys
@@ -62,6 +91,13 @@ hist demo             # synthetic year of history, real DB untouched
 | `/` | search everything |
 | `enter` (search) | open a command |
 | `ctrl+a` (search) | toggle unique / every occurrence |
+| `c` | open the catalog |
+| `enter` (catalog) | the family's commands |
+| `/` (catalog) | filter families |
+| `l` (catalog) | label: name + editable template |
+| `a` (catalog) | show navigation commands too |
+| `y` / `r` | copy / run the selected template |
+| `x` (catalog) | remove a label |
 | `n` / `p` | next / previous command (detail) |
 | `y` | copy day or command |
 | `?` | help |
@@ -89,6 +125,7 @@ If atuin is installed, `hist` imports from it and skips the flat files — riche
 | `hist import` | import and dedupe sources |
 | `hist doctor` | data quality report + exact `SAVEHIST` fix |
 | `hist stats` | top tools, hours, busiest day |
+| `hist label list` / `add` / `rm` | manage named command families |
 | `hist demo` | tour with a synthetic year |
 | `hist snapshot --w 120 --h 34 [--demo] [--q text] [--open text]` | render one frame to stdout |
 
@@ -100,6 +137,8 @@ If atuin is installed, `hist` imports from it and skips the flat files — riche
 - **Quantile heatmap buckets.** Colour levels are computed from *your* distribution, not fixed counts, so a day with 12 commands can still light up if that is a busy day for you.
 - **`×N` search results.** Twenty identical `docker ps` rows is noise, not search. Identical commands collapse into one row with a count; `ctrl+a` shows every occurrence.
 - **Export is a feature.** `y` copies a day or command as text that pastes cleanly into a chat.
+- **Families, not strings.** A family is tool + verb (`docker compose up`), derived with no configuration. Success rates only appear when exit codes exist — the UI shows `—` rather than inventing a number.
+- **Running asks once.** `r` shows the exact command and directory and waits for `enter`. A single keystroke never executes anything from your history.
 - **No animation on the critical path.** The reveal runs at 45fps for 400ms; input is never blocked, and `--no-anim` / `NO_COLOR` are honoured.
 
 ## Privacy
@@ -112,12 +151,14 @@ If atuin is installed, `hist` imports from it and skips the flat files — riche
 ## Roadmap
 
 1. **Sessions.** Group commands into work sessions by repo + time gap, then answer "what did I ship today" from structure — not from a model guessing.
-2. **Catalog / labels.** Auto-cluster command families (`docker compose up` ×47) into a named, parameterised catalog you can run by label.
-3. **Optional narration.** Only after 1 and 2: a local 3–4B model that turns a 40-event session into three sentences, plus a natural-language → filter compiler. Off the typing path, opt-in, local-only.
+2. **Template slots.** Fill `{image}` / `{service}` from values you have actually used, with a picker, and save the result back as a variant.
+3. **Optional narration.** A local 3–4B model that turns a 40-event session into three sentences, plus a natural-language → filter compiler. Off the typing path, opt-in, local-only.
 4. **Sync.** Probably never. Atuin already does end-to-end encrypted sync better than a weekend project will; the differentiator is the lens, not the pipe.
 
 ## Limits
 
 - Flat history files cap your past at `SAVEHIST` lines. `hist doctor` prints the two lines to add to `~/.zshrc`; they only help going forward.
 - Command explanations are heuristic (known tools, subcommands and common flags), not man pages. The UI says so.
+- Families are structural, not semantic: `docker compose up` and `docker-compose up` are two families until you label them.
+- A run from `hist` is not recorded back into the database yet, so recipe usage does not feed the timeline.
 - No Windows shell support yet.
