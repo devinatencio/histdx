@@ -23,7 +23,7 @@ import (
 
 // version is a variable so release builds can set it with -ldflags
 // "-X main.version=...". The value here is the development default.
-var version = "0.20.0"
+var version = "0.20.1"
 
 func main() {
 	args, noAnim := parseFlags(os.Args[1:])
@@ -1234,14 +1234,14 @@ func shellConfig() shellConf {
 			if m := reHistFile.FindStringSubmatch(s); m != nil {
 				z.fileSize, _ = strconv.Atoi(m[1])
 			}
-			z.append = reHistAppend.MatchString(s)
-			z.timestamps = reHistTime.MatchString(s)
+			z.append = z.append || reHistAppend.MatchString(s)
+			z.timestamps = z.timestamps || reHistTime.MatchString(s)
 		} else {
 			if m := reSaveHist.FindStringSubmatch(s); m != nil {
 				z.fileSize, _ = strconv.Atoi(m[1])
 			}
-			z.append = reIncAppend.MatchString(s)
-			z.timestamps = reExtended.MatchString(s)
+			z.append = z.append || reIncAppend.MatchString(s)
+			z.timestamps = z.timestamps || reExtended.MatchString(s)
 		}
 	}
 	return z
