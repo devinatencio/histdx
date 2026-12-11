@@ -56,6 +56,8 @@ func (m *Model) render() []string {
 		lines = m.viewReview()
 	case ModeSlots:
 		lines = m.viewSlots()
+	case ModeStream:
+		lines = m.viewStream()
 	case ModeCatalog:
 		lines = m.viewCatalog()
 	case ModeFamily:
@@ -133,7 +135,8 @@ func (m *Model) viewTimeline() []string {
 		key("j/k"), "week",
 		key("/"), "search",
 		key("c"), "catalog",
-		key("enter"), "day view",
+		key("enter"), "day",
+		key("s"), "stream",
 		key("v"), "review",
 		key("t"), "today",
 		key("?"), "help",
@@ -599,9 +602,13 @@ func (m *Model) viewSearch() []string {
 		lines = append(lines, m.searchRows(h)...)
 	}
 
-	count := fmt.Sprintf("%d matches", len(m.hits))
-	if m.query == "" {
-		count = ""
+	count := ""
+	if m.query != "" {
+		order := "newest"
+		if m.searchBest {
+			order = "best match"
+		}
+		count = fmt.Sprintf("%d matches · %s", len(m.hits), order)
 	}
 	for len(lines) < m.h-1 {
 		lines = append(lines, "")
@@ -610,6 +617,7 @@ func (m *Model) viewSearch() []string {
 		key("enter"), "open",
 		key("ctrl+l"), "label",
 		key("ctrl+y"), "copy",
+		key("ctrl+s"), "sort",
 		key("ctrl+a"), "all/unique",
 		key("esc"), "back",
 	))
@@ -690,16 +698,30 @@ func (m *Model) sessionLine(s *analyze.Session, selected bool, width int) string
 	if width < 90 {
 		projW = 14
 	}
-	proj := padRight(clip(s.Project, projW), projW)
+	if !m.ix.HasCWD {
+		projW = 0
+	}
+	proj := ""
+	if projW > 0 {
+		proj = padRight(clip(s.Project, projW), projW)
+	}
 	right := analyze.HumanWall(s.Span()) + " · " + analyze.Plural(len(s.Events), "command")
 	if s.Fails > 0 {
 		right += fmt.Sprintf(" · %d failed", s.Fails)
 	}
 	if selected {
-		plain := " " + rng + "  " + proj + "  " + right
+		plain := " " + rng
+		if projW > 0 {
+			plain += "  " + proj
+		}
+		plain += "  " + right
 		return m.th.Marker.Render("▌") + m.th.RowSel.Render(clip(plain, width-1))
 	}
-	return " " + m.th.Faint.Render(rng) + "  " + m.th.Accent2.Render(proj) + "  " + m.th.Dim.Render(clip(right, width-42))
+	line := " " + m.th.Faint.Render(rng)
+	if projW > 0 {
+		line += "  " + m.th.Accent2.Render(proj)
+	}
+	return line + "  " + m.th.Dim.Render(right)
 }
 
 // sessionSub is the dim second line: what the session was made of.
@@ -985,6 +1007,7 @@ func (m *Model) viewHelp() []string {
 		{"g / G", "first / last day"},
 		{"t", "jump to today"},
 		{"enter", "open the day's sessions"},
+		{"s", "timeline: every session, newest first"},
 		{"v", "review this day / week"},
 		{"/", "search everything"},
 		{"ctrl+l", "label the selected command (search)"},

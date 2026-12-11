@@ -157,6 +157,23 @@ failed 71 (6%) · retried `make build` 4× · longest focus 1h 46m
 
 `y` copies it as plain text for standup; `hist review --week` prints the same from a script.
 
+### Timeline and ordering
+
+Search is **newest-first**. History is a timeline and the date column should read like one; relevance still decides whether a row matches, but no longer scrambles the order. `ctrl+s` re-orders the same matches by match quality instead, and the `×N` collapse always keeps the most recent instance.
+
+`s` opens the full timeline: every session, newest first, grouped by day. `enter` opens a session's commands, `v` reviews that day, `j/k` walks backwards through your work.
+
+```
+Thu Dec 10
+▌ 19:34–21:24  hist                  1h 50m · 89 commands · 1 failed
+  16:49–16:49  —                     0m · 1 command
+  14:10–15:19  vespid                1h 08m · 149 commands
+Wed Dec 9
+  17:27–17:33  lsdx                  6m · 13 commands
+```
+
+Sessions from before the capture hook show `—` for the project: the directory was never recorded, and the app does not invent one.
+
 Three rules keep it honest:
 
 - A 20-minute gap starts a new session; switching projects starts one only after a 5-minute pause, because quick directory hops are usually one task.
@@ -192,6 +209,7 @@ hist label rm "docker compose up"
 | `g` / `G` | first / last day |
 | `t` | jump to today |
 | `enter` | open the day's sessions |
+| `s` | timeline: every session, newest first |
 | `v` | review: day, `tab` for the week |
 | `tab` (review) | toggle day / week |
 | `/` | search everything |
@@ -199,6 +217,7 @@ hist label rm "docker compose up"
 | `ctrl+l` (search) | label the selected command |
 | `l` (detail / day / family) | label the selected command |
 | `ctrl+a` (search) | toggle unique / every occurrence |
+| `ctrl+s` (search) | newest-first ↔ best-match ordering |
 | `c` | open the catalog |
 | `enter` (catalog) | the family's commands |
 | `/` (catalog) | filter families |

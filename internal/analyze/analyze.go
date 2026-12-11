@@ -213,7 +213,14 @@ type Hit struct {
 // Search ranks events for a query. It is deliberately deterministic: substring
 // matches for every token, boosted by recency, frequency and word boundaries,
 // with a fuzzy pass as a fallback for typos. No model, no latency.
-func (ix *Index) Search(q string, limit int) []Hit {
+// Search returns matches newest-first. History is a timeline, and the date
+// column should read like one; relevance still decides *whether* a row matches.
+func (ix *Index) Search(q string, limit int) []Hit { return ix.search(q, limit, false) }
+
+// SearchRanked orders the same matches by match quality instead of time.
+func (ix *Index) SearchRanked(q string, limit int) []Hit { return ix.search(q, limit, true) }
+
+func (ix *Index) search(q string, limit int, byScore bool) []Hit {
 	q = strings.ToLower(strings.TrimSpace(q))
 	if q == "" {
 		return nil
@@ -252,7 +259,7 @@ func (ix *Index) Search(q string, limit int) []Hit {
 	}
 
 	sort.SliceStable(hits, func(i, j int) bool {
-		if hits[i].Score != hits[j].Score {
+		if byScore && hits[i].Score != hits[j].Score {
 			return hits[i].Score > hits[j].Score
 		}
 		return hits[i].Ev.TS > hits[j].Ev.TS

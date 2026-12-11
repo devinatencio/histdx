@@ -58,7 +58,7 @@ func (s *Session) Title() string {
 // ProjectLabel turns a project root into a short display name.
 func ProjectLabel(root string) string {
 	if root == "" {
-		return "unknown"
+		return "—"
 	}
 	if home, err := os.UserHomeDir(); err == nil && root == home {
 		return "~"
@@ -184,6 +184,9 @@ func dominantProject(evs []*Event, p *projector) string {
 	order := make([]string, 0, 4)
 	for _, e := range evs {
 		k := p.project(e.CWD)
+		if k == "" {
+			continue // flat-file events have no directory; don't let them win
+		}
 		if _, ok := n[k]; !ok {
 			order = append(order, k)
 		}

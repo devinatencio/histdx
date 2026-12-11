@@ -27,6 +27,7 @@ const (
 	ModeConfirm
 	ModeReview
 	ModeSlots
+	ModeStream
 )
 
 type animMsg struct{}
@@ -81,6 +82,7 @@ type Model struct {
 	statusSeq int
 
 	query      string
+	searchBest bool
 	rawHits    []analyze.Hit
 	hits       []analyze.Hit
 	hitN       map[int64]int
@@ -126,6 +128,10 @@ type Model struct {
 	slotInput []rune
 	slotCur   int
 	slotBack  Mode
+
+	streamRows  []streamRow
+	streamRow   int
+	streamStart int
 
 	doctor []string
 	label  string
@@ -256,6 +262,8 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.keyReview(k)
 	case ModeSlots:
 		return m.keySlots(k, msg)
+	case ModeStream:
+		return m.keyStream(k)
 	case ModeCatalog:
 		return m.keyCatalog(k, msg)
 	case ModeFamily:
@@ -313,6 +321,8 @@ func (m *Model) keyTimeline(k string) (tea.Model, tea.Cmd) {
 		}
 	case "v":
 		m.openReview(ModeTimeline, false)
+	case "s":
+		m.openStream()
 	case "y":
 		if d := m.ix.Day(m.sel); d != nil {
 			return m.copy(dayClipboard(d))
@@ -357,6 +367,9 @@ func (m *Model) keySearch(k string, msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.showAll = !m.showAll
 		m.rebuildHits()
 		m.listIdx, m.listScroll = 0, 0
+	case "ctrl+s":
+		m.searchBest = !m.searchBest
+		m.runSearch()
 	default:
 		if t := printable(msg); t != "" {
 			m.query += t
@@ -644,7 +657,11 @@ func (m *Model) leftWidth() int {
 }
 
 func (m *Model) runSearch() {
-	m.rawHits = m.ix.Search(m.query, 400)
+	if m.searchBest {
+		m.rawHits = m.ix.SearchRanked(m.query, 400)
+	} else {
+		m.rawHits = m.ix.Search(m.query, 400)
+	}
 	m.rebuildHits()
 	m.listIdx = 0
 	m.listScroll = 0

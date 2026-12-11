@@ -155,3 +155,27 @@ func TestRedactionSurfacesInIndex(t *testing.T) {
 		t.Fatalf("redacted = %d, want 1", ix.Redacted)
 	}
 }
+
+func TestSearchNewestByDefault(t *testing.T) {
+	base := time.Now().Add(-48 * time.Hour).Unix()
+	evs := []store.Event{
+		ev(1, base, "cat go.mod", "", 0),
+		ev(2, base+1, "cat go.mod", "", 0),
+		ev(3, base+2, "cat go.mod", "", 0),
+		ev(4, base+3600, "cat recent.log", "", 0),
+	}
+	ix := Build(evs)
+
+	newest := ix.Search("cat", 10)
+	if len(newest) == 0 || newest[0].Ev.Cmd != "cat recent.log" {
+		t.Fatalf("newest-first top = %q", newest[0].Ev.Cmd)
+	}
+	if newest[len(newest)-1].Ev.TS > newest[0].Ev.TS {
+		t.Fatal("results are not newest-first")
+	}
+
+	ranked := ix.SearchRanked("cat", 10)
+	if ranked[0].Ev.Cmd != "cat go.mod" {
+		t.Fatalf("ranked top = %q, want the frequent command", ranked[0].Ev.Cmd)
+	}
+}

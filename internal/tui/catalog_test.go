@@ -346,3 +346,59 @@ func TestReviewTogglesAndCopies(t *testing.T) {
 		t.Fatalf("esc returned to %v", m.mode)
 	}
 }
+
+func TestSearchSortToggle(t *testing.T) {
+	base := time.Now().Add(-48 * time.Hour)
+	m := New(Options{
+		Index: analyze.Build([]store.Event{
+			{ID: 1, TS: base.Unix(), Cmd: "cat go.mod", Source: "test"},
+			{ID: 2, TS: base.Unix() + 1, Cmd: "cat go.mod", Source: "test"},
+			{ID: 3, TS: base.Unix() + 2, Cmd: "cat go.mod", Source: "test"},
+			{ID: 4, TS: base.Unix() + 3600, Cmd: "cat recent.log", Source: "test"},
+		}),
+		NoAnim: true,
+	})
+	m.mode = ModeSearch
+	m.query = "cat"
+	m.runSearch()
+
+	if len(m.hits) != 2 {
+		t.Fatalf("hits = %d, want 2 unique commands", len(m.hits))
+	}
+	if got := m.hits[0].Ev.Cmd; got != "cat recent.log" {
+		t.Fatalf("default order top = %q, want newest", got)
+	}
+	m.keySearch("ctrl+s", tea.KeyPressMsg{})
+	if !m.searchBest {
+		t.Fatal("ctrl+s did not switch to best-match")
+	}
+	if got := m.hits[0].Ev.Cmd; got != "cat go.mod" {
+		t.Fatalf("ranked top = %q, want the frequent command", got)
+	}
+}
+
+func TestStreamFlow(t *testing.T) {
+	m := newTestModel(nil)
+	m.keyTimeline("s")
+	if m.mode != ModeStream {
+		t.Fatalf("mode = %v, want stream", m.mode)
+	}
+	if len(m.streamRows) == 0 || m.streamSession() == nil {
+		t.Fatal("stream has no sessions")
+	}
+	if body := strings.Join(m.render(), "\n"); !strings.Contains(body, "timeline") {
+		t.Fatalf("stream view missing header:\n%s", body)
+	}
+	m.keyStream("enter")
+	if m.mode != ModeFamily || m.listBack != ModeStream {
+		t.Fatalf("mode=%v back=%v", m.mode, m.listBack)
+	}
+	m.keyFamily("esc")
+	if m.mode != ModeStream {
+		t.Fatalf("mode = %v, want stream", m.mode)
+	}
+	m.keyStream("esc")
+	if m.mode != ModeTimeline {
+		t.Fatalf("mode = %v, want timeline", m.mode)
+	}
+}

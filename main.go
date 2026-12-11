@@ -20,7 +20,7 @@ import (
 	"hist/internal/tui"
 )
 
-const version = "0.5.0"
+const version = "0.6.0"
 
 func main() {
 	args, noAnim := parseFlags(os.Args[1:])
@@ -695,12 +695,15 @@ func runSnapshot(db *store.DB, args []string) {
 	week := false
 	slotTemplate := ""
 	slotSig := ""
+	stream := false
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
 		case "--demo":
 			demo = true
 		case "--catalog":
 			catalog = true
+		case "--stream":
+			stream = true
 		case "--slots":
 			if i+1 < len(args) {
 				slotTemplate = args[i+1]
@@ -798,6 +801,9 @@ func runSnapshot(db *store.DB, args []string) {
 	}
 	if slotTemplate != "" {
 		m.ShowSlots(slotTemplate, slotSig)
+	}
+	if stream {
+		m.ShowStream()
 	}
 	if open != "" {
 		if hits := ix.Search(open, 1); len(hits) > 0 {
