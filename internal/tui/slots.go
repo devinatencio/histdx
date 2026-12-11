@@ -6,7 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"hist/internal/analyze"
+	"histdx/internal/analyze"
 )
 
 // openSlots prepares the picker for a template. Candidate values come from the

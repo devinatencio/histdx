@@ -10,8 +10,13 @@ import (
 )
 
 const (
-	beginMarker = "# >>> hist capture >>>"
-	endMarker   = "# <<< hist capture <<<"
+	beginMarker = "# >>> histdx capture >>>"
+	endMarker   = "# <<< histdx capture <<<"
+
+	// The pre-rename block is removed when installing or uninstalling, so an
+	// upgrade does not leave two capture hooks running.
+	legacyBeginMarker = "# >>> hist capture >>>"
+	legacyEndMarker   = "# <<< hist capture <<<"
 )
 
 // Shell is the detected login shell and its rc file.
@@ -21,7 +26,7 @@ type Shell struct {
 	Supported bool
 }
 
-// Detect figures out the shell and the file hist should edit. ZDOTDIR is
+// Detect figures out the shell and the file histdx should edit. ZDOTDIR is
 // honoured because zsh reads $ZDOTDIR/.zshrc when it is set.
 func Detect() Shell {
 	home, _ := os.UserHomeDir()
@@ -50,16 +55,16 @@ func Detect() Shell {
 	return Shell{Name: name, RC: ""}
 }
 
-// KeysInstalled reports whether the rc file's hist block binds the picker.
+// KeysInstalled reports whether the rc file's histdx block binds the picker.
 func KeysInstalled(rc string) bool {
 	if rc == "" {
 		return false
 	}
 	b, err := os.ReadFile(rc)
-	return err == nil && strings.Contains(string(b), "__hist_pick")
+	return err == nil && strings.Contains(string(b), "__histdx_pick")
 }
 
-// Installed reports whether the zsh rc file contains a hist capture block.
+// Installed reports whether the zsh rc file contains a histdx capture block.
 func Installed(rc string) bool {
 	if rc == "" {
 		return false
@@ -68,13 +73,23 @@ func Installed(rc string) bool {
 	return err == nil && strings.Contains(string(b), beginMarker)
 }
 
-// ZshBlock returns the rc snippet. dataDir is the fallback when HIST_DATA_DIR
+// LegacyInstalled reports whether the rc file still contains the pre-rename
+// hist block.
+func LegacyInstalled(rc string) bool {
+	if rc == "" {
+		return false
+	}
+	b, err := os.ReadFile(rc)
+	return err == nil && strings.Contains(string(b), legacyBeginMarker)
+}
+
+// ZshBlock returns the rc snippet. dataDir is the fallback when HISTDX_DATA_DIR
 // is unset at shell startup. includeKeys adds the Up/Ctrl-R picker bindings,
-// using bin (the hist executable path) so it works without PATH setup.
+// using bin (the histdx executable path) so it works without PATH setup.
 func ZshBlock(dataDir string, includeHistory, includeKeys bool, bin string) string {
 	history := ""
 	if includeHistory {
-		history = `# hist: raise the caps that silently truncate your history.
+		history = `# histdx: raise the caps that silently truncate your history.
 HISTSIZE=200000
 SAVEHIST=200000
 setopt EXTENDED_HISTORY INC_APPEND_HISTORY SHARE_HISTORY
@@ -83,81 +98,81 @@ setopt EXTENDED_HISTORY INC_APPEND_HISTORY SHARE_HISTORY
 	keys := ""
 	if includeKeys {
 		keys = `
-# hist: Up / Ctrl-R open the command picker. Installed with --keys.
-typeset -g __hist_bin="${HIST_BIN:-__HIST_BIN__}"
-__hist_pick() {
-  local __hist_cmd
-  if [[ -x $__hist_bin ]]; then
-    __hist_cmd=$("$__hist_bin" pick --query "$BUFFER") || return
+# histdx: Up / Ctrl-R open the command picker. Installed with --keys.
+typeset -g __histdx_bin="${HISTDX_BIN:-__HISTDX_BIN__}"
+__histdx_pick() {
+  local __histdx_cmd
+  if [[ -x $__histdx_bin ]]; then
+    __histdx_cmd=$("$__histdx_bin" pick --query "$BUFFER") || return
   else
-    (( $+commands[hist] )) || return
-    __hist_cmd=$(command hist pick --query "$BUFFER") || return
+    (( $+commands[histdx] )) || return
+    __histdx_cmd=$(command histdx pick --query "$BUFFER") || return
   fi
-  [[ -n $__hist_cmd ]] || return
-  BUFFER=$__hist_cmd
+  [[ -n $__histdx_cmd ]] || return
+  BUFFER=$__histdx_cmd
   CURSOR=${#BUFFER}
 }
-zle -N __hist_pick
-bindkey '^[[A' __hist_pick
-bindkey '^[OA' __hist_pick
-bindkey '^R' __hist_pick
+zle -N __histdx_pick
+bindkey '^[[A' __histdx_pick
+bindkey '^[OA' __histdx_pick
+bindkey '^R' __histdx_pick
 `
 	}
-	block := `# >>> hist capture >>>
-# hist: records every command with time, exit code, duration and directory.
-# Managed by "hist init". Remove with "hist init --remove".
+	block := `# >>> histdx capture >>>
+# histdx: records every command with time, exit code, duration and directory.
+# Managed by "histdx init". Remove with "histdx init --remove".
 ` + history + `
 zmodload zsh/datetime 2>/dev/null
-typeset -g _hist_spool="${HIST_DATA_DIR:-__DATA_DIR__}/capture.log"
-typeset -g _hist_armed=0 _hist_t0=0 _hist_ts=0 _hist_cmd=""
-[[ -d ${_hist_spool:h} ]] || mkdir -p -- "${_hist_spool:h}" 2>/dev/null
-# Create the spool private (it holds raw commands until hist redacts them).
-[[ -e $_hist_spool ]] || ( umask 077; : >> "$_hist_spool" ) 2>/dev/null
+typeset -g _histdx_spool="${HISTDX_DATA_DIR:-__DATA_DIR__}/capture.log"
+typeset -g _histdx_armed=0 _histdx_t0=0 _histdx_ts=0 _histdx_cmd=""
+[[ -d ${_histdx_spool:h} ]] || mkdir -p -- "${_histdx_spool:h}" 2>/dev/null
+# Create the spool private (it holds raw commands until histdx redacts them).
+[[ -e $_histdx_spool ]] || ( umask 077; : >> "$_histdx_spool" ) 2>/dev/null
 
-__hist_preexec() {
+__histdx_preexec() {
   # Respect the shell's own "leading space hides this command" convention.
   [[ "$1" == ' '* ]] && return 0
-  # Do not record hist inspecting its own history, however it was invoked.
-  local __hist_first=${1%% *}
-  [[ ${__hist_first:t} == hist ]] && return 0
-  _hist_armed=1
-  _hist_t0=$EPOCHREALTIME
-  _hist_ts=$EPOCHSECONDS
-  _hist_cmd=$1
+  # Do not record histdx inspecting its own history, however it was invoked.
+  local __histdx_first=${1%% *}
+  [[ ${__histdx_first:t} == histdx ]] && return 0
+  _histdx_armed=1
+  _histdx_t0=$EPOCHREALTIME
+  _histdx_ts=$EPOCHSECONDS
+  _histdx_cmd=$1
 }
 
-__hist_precmd() {
+__histdx_precmd() {
   local __st=$?
-  (( _hist_armed )) || return $__st
-  _hist_armed=0
-  local __dur=$(( (EPOCHREALTIME - _hist_t0) * 1000 ))
+  (( _histdx_armed )) || return $__st
+  _histdx_armed=0
+  local __dur=$(( (EPOCHREALTIME - _histdx_t0) * 1000 ))
 
   local __cwd=${PWD//\\/\\\\}
   __cwd=${__cwd//$'\t'/\\t}
   __cwd=${__cwd//$'\n'/\\n}
   __cwd=${__cwd//$'\r'/\\r}
 
-  local __cmd=${_hist_cmd//\\/\\\\}
+  local __cmd=${_histdx_cmd//\\/\\\\}
   __cmd=${__cmd//$'\t'/\\t}
   __cmd=${__cmd//$'\n'/\\n}
   __cmd=${__cmd//$'\r'/\\r}
 
-  print -r -- "${_hist_ts}"$'\t'"${__dur%.*}"$'\t'"${__st}"$'\t'"${__cwd}"$'\t'"${__cmd}" >> "$_hist_spool" 2>/dev/null
+  print -r -- "${_histdx_ts}"$'\t'"${__dur%.*}"$'\t'"${__st}"$'\t'"${__cwd}"$'\t'"${__cmd}" >> "$_histdx_spool" 2>/dev/null
   # Preserve $? for the next precmd hook (prompt themes read it).
   return $__st
 }
 
 autoload -Uz add-zsh-hook
-add-zsh-hook preexec __hist_preexec
-add-zsh-hook precmd __hist_precmd
-` + keys + `# <<< hist capture <<<`
+add-zsh-hook preexec __histdx_preexec
+add-zsh-hook precmd __histdx_precmd
+` + keys + `# <<< histdx capture <<<`
 	block = strings.ReplaceAll(block, "__DATA_DIR__", dataDir)
-	block = strings.ReplaceAll(block, "__HIST_BIN__", bin)
+	block = strings.ReplaceAll(block, "__HISTDX_BIN__", bin)
 	return block
 }
 
-// Install writes block into rc, replacing any previous hist block. It backs up
-// the existing file to <rc>.hist.bak and returns that path ("" when rc did not
+// Install writes block into rc, replacing any previous histdx block. It backs up
+// the existing file to <rc>.histdx.bak and returns that path ("" when rc did not
 // exist yet).
 func Install(rc, block string) (string, error) {
 	if rc == "" {
@@ -173,7 +188,7 @@ func Install(rc, block string) (string, error) {
 	backup := ""
 	mode := os.FileMode(0o644)
 	if err == nil {
-		backup = rc + ".hist.bak"
+		backup = rc + ".histdx.bak"
 		if fi, statErr := os.Stat(rc); statErr == nil {
 			mode = fi.Mode().Perm()
 		}
@@ -193,7 +208,7 @@ func Install(rc, block string) (string, error) {
 	return backup, nil
 }
 
-// Uninstall removes the hist block from rc.
+// Uninstall removes the histdx block from rc.
 func Uninstall(rc string) (string, error) {
 	if rc == "" {
 		return "", fmt.Errorf("no shell config file detected")
@@ -213,7 +228,7 @@ func Uninstall(rc string) (string, error) {
 	if fi, statErr := os.Stat(rc); statErr == nil {
 		mode = fi.Mode().Perm()
 	}
-	backup := rc + ".hist.bak." + time.Now().Format("20060102-150405")
+	backup := rc + ".histdx.bak." + time.Now().Format("20060102-150405")
 	if err := os.WriteFile(backup, old, mode); err != nil {
 		return "", err
 	}
@@ -226,25 +241,34 @@ func Uninstall(rc string) (string, error) {
 // stripBlock removes the marker-delimited region, including one trailing blank
 // line, and is safe to run on files that never contained it.
 func stripBlock(content string) string {
-	for {
-		i := strings.Index(content, beginMarker)
-		if i < 0 {
-			return content
-		}
-		j := strings.Index(content[i:], endMarker)
-		if j < 0 {
-			return content[:i]
-		}
-		j += i + len(endMarker)
-		for j < len(content) && (content[j] == '\n' || content[j] == '\r') {
-			j++
-		}
-		content = content[:i] + content[j:]
+	blocks := [][2]string{
+		{beginMarker, endMarker},
+		{legacyBeginMarker, legacyEndMarker},
 	}
+	for _, block := range blocks {
+		begin, end := block[0], block[1]
+		for {
+			i := strings.Index(content, begin)
+			if i < 0 {
+				break
+			}
+			j := strings.Index(content[i:], end)
+			if j < 0 {
+				content = content[:i]
+				break
+			}
+			j += i + len(end)
+			for j < len(content) && (content[j] == '\n' || content[j] == '\r') {
+				j++
+			}
+			content = content[:i] + content[j:]
+		}
+	}
+	return content
 }
 
 func writeAtomic(path, content string, mode os.FileMode) error {
-	tmp := path + ".hist.tmp"
+	tmp := path + ".histdx.tmp"
 	if err := os.WriteFile(tmp, []byte(content), mode); err != nil {
 		return err
 	}
@@ -252,4 +276,4 @@ func writeAtomic(path, content string, mode os.FileMode) error {
 }
 
 // BackupPath is where Install puts the previous rc file.
-func BackupPath(rc string) string { return rc + ".hist.bak" }
+func BackupPath(rc string) string { return rc + ".histdx.bak" }

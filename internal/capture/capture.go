@@ -18,12 +18,12 @@ import (
 	"strings"
 	"time"
 
-	"hist/internal/redact"
-	"hist/internal/store"
+	"histdx/internal/redact"
+	"histdx/internal/store"
 )
 
 const (
-	// FileName is the spool file inside the hist data directory.
+	// FileName is the spool file inside the histdx data directory.
 	FileName = "capture.log"
 	// OffsetKey is the ingest cursor stored in the database.
 	OffsetKey = "capture_offset"
@@ -41,7 +41,7 @@ type Record struct {
 	Cmd        string
 }
 
-// Path returns the spool location, honouring HIST_DATA_DIR.
+// Path returns the spool location, honouring HISTDX_DATA_DIR.
 func Path() string { return filepath.Join(store.DataDir(), FileName) }
 
 // Escape encodes one field for the spool format.
@@ -168,9 +168,9 @@ const oldSuffix = ".1"
 // OldPath returns the rotated spool path.
 func OldPath() string { return Path() + oldSuffix }
 
-// maxSpool is the rotation threshold. Override with HIST_CAPTURE_MAX_BYTES.
+// maxSpool is the rotation threshold. Override with HISTDX_CAPTURE_MAX_BYTES.
 func maxSpool() int64 {
-	if v := os.Getenv("HIST_CAPTURE_MAX_BYTES"); v != "" {
+	if v := os.Getenv("HISTDX_CAPTURE_MAX_BYTES"); v != "" {
 		if n, err := strconv.ParseInt(v, 10, 64); err == nil && n > 0 {
 			return n
 		}

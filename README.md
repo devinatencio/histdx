@@ -1,9 +1,9 @@
-# hist
+# histdx
 
 **A time machine for your shell history.** Every command you have ever run, as a shape you can see, a search you can trust, a day you can step through, and a week you can paste into standup.
 
 ```
-hist  ·  2,981 commands  ·  20 active days  ·  Nov 21 → Dec 10
+histdx  ·  2,981 commands  ·  20 active days  ·  Nov 21 → Dec 10
 
                                    ████        ████    ████    ████            ████
                                    ████        ████    ████    ████            ████
@@ -17,7 +17,7 @@ hist  ·  2,981 commands  ·  20 active days  ·  Nov 21 → Dec 10
    peak 313 · Sun Dec 6
 ```
 
-`hist` is the layer your shell history is missing: a calendar and a timeline, search that reads like one, work sessions, a weekly review, and a catalog of commands you can name and run. Local-only, deterministic, and fast.
+`histdx` is the layer your shell history is missing: a calendar and a timeline, search that reads like one, work sessions, a weekly review, and a catalog of commands you can name and run. Local-only, deterministic, and fast.
 
 ## What you get
 
@@ -35,19 +35,27 @@ hist  ·  2,981 commands  ·  20 active days  ·  Nov 21 → Dec 10
 ## Quick start
 
 ```sh
-git clone <this repo> && cd hist
-make install                    # or: make build && ./hist
+git clone <this repo> && cd histdx
+make install                    # or: make build && ./histdx
 
-hist init                       # preview the zsh capture hook
-hist init --write               # install it (backs up ~/.zshrc)
-hist init --write --keys        # also bind Up / Ctrl-R to the picker
+histdx init                       # preview the zsh capture hook
+histdx init --write               # install it (backs up ~/.zshrc)
+histdx init --write --keys        # also bind Up / Ctrl-R to the picker
 # open a new terminal, run a command, then:
-hist
+histdx
 ```
 
-Using **Atuin** already? Do not run both recorders. Install Atuin, run `hist init --remove`, and `hist` will import Atuin's database instead — see **[Capture](docs/capture.md)**.
+Using **Atuin** already? Do not run both recorders. Install Atuin, run `histdx init --remove`, and `histdx` will import Atuin's database instead — see **[Capture](docs/capture.md)**.
 
-No hook and no Atuin also works: `hist` imports `~/.zsh_history`, `~/.bash_history`, fish and mcfly. It just cannot know the directory or exit code of commands that were never recorded.
+No hook and no Atuin also works: `histdx` imports `~/.zsh_history`, `~/.bash_history`, fish and mcfly. It just cannot know the directory or exit code of commands that were never recorded.
+
+### Renamed from `hist`
+
+The tool was previously called `hist`. The first `histdx` run moves
+`~/Library/Application Support/hist` (or `~/.local/share/hist`) into the
+`histdx` directory and renames `hist.db` to `histdx.db`. `HIST_DATA_DIR`
+and old `hist-export` backup files are still accepted, and the old zsh
+capture block is replaced the next time you run `histdx init --write`.
 
 ### 30-second tour
 
@@ -79,7 +87,7 @@ No hook and no Atuin also works: `hist` imports `~/.zsh_history`, `~/.bash_histo
 
 ## Status
 
-`hist` is a working v0.11 with about 10.7k lines of Go and tests for the import pipeline, redaction, sessions, search, labels, slots, and the TUI flows. It is not a history *recorder* in competition with Atuin: it is the lens. Sync, LLM narration and Windows are deliberate non-features for now — see [Limits](docs/troubleshooting.md#limits).
+`histdx` is a working v0.11 with about 10.7k lines of Go and tests for the import pipeline, redaction, sessions, search, labels, slots, and the TUI flows. It is not a history *recorder* in competition with Atuin: it is the lens. Sync, LLM narration and Windows are deliberate non-features for now — see [Limits](docs/troubleshooting.md#limits).
 
 ## Development
 

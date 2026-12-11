@@ -7,8 +7,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"hist/internal/analyze"
-	"hist/internal/store"
+	"histdx/internal/analyze"
+	"histdx/internal/store"
 )
 
 func pickIndex() *analyze.Index {
@@ -18,9 +18,9 @@ func pickIndex() *analyze.Index {
 		{ID: 2, TS: base + 60, Cmd: "docker compose up -d", CWD: "/tmp/app", Exit: 0, Source: "test"},
 		{ID: 3, TS: base + 120, Cmd: "kubectl get pods -n prod", CWD: "/tmp/k8s", Exit: 0, Source: "test"},
 		{ID: 4, TS: base + 180, Cmd: "git status", CWD: "/tmp/git", Exit: 0, Source: "test"},
-		// hist's own invocations must never be offered.
-		{ID: 5, TS: base + 240, Cmd: "./hist", CWD: "/tmp/git", Exit: 0, Source: "test"},
-		{ID: 6, TS: base + 300, Cmd: "hist doctor", CWD: "/tmp/git", Exit: 0, Source: "test"},
+		// histdx's own invocations must never be offered.
+		{ID: 5, TS: base + 240, Cmd: "./histdx", CWD: "/tmp/git", Exit: 0, Source: "test"},
+		{ID: 6, TS: base + 300, Cmd: "histdx doctor", CWD: "/tmp/git", Exit: 0, Source: "test"},
 	})
 }
 
@@ -101,11 +101,11 @@ func TestPickHidesHistCommands(t *testing.T) {
 	m := NewPick(pickIndex(), "")
 	for _, h := range m.hits {
 		if isHistCommand(h.Ev.Cmd) {
-			t.Fatalf("hist command offered: %q", h.Ev.Cmd)
+			t.Fatalf("histdx command offered: %q", h.Ev.Cmd)
 		}
 	}
-	m = NewPick(pickIndex(), "hist")
+	m = NewPick(pickIndex(), "histdx")
 	if len(m.hits) != 0 {
-		t.Fatalf("query hist returned %d hits, want 0", len(m.hits))
+		t.Fatalf("query histdx returned %d hits, want 0", len(m.hits))
 	}
 }

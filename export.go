@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"hist/internal/redact"
-	"hist/internal/store"
+	"histdx/internal/redact"
+	"histdx/internal/store"
 )
 
 const exportVersion = 1
@@ -52,7 +52,7 @@ func exportTo(db *store.DB, w io.Writer) (exportCounts, error) {
 	var c exportCounts
 	enc := json.NewEncoder(w)
 	if err := enc.Encode(exportHeader{
-		Type:       "hist-export",
+		Type:       "histdx-export",
 		Version:    exportVersion,
 		ExportedAt: time.Now().Format(time.RFC3339),
 	}); err != nil {
@@ -138,9 +138,9 @@ func importFrom(db *store.DB, r io.Reader) (exportCounts, int, error) {
 			return c, skipped, fmt.Errorf("line %d: %v", lineNo, err)
 		}
 		switch probe.Type {
-		case "hist-export":
+		case "histdx-export", "hist-export":
 			if probe.Version > exportVersion {
-				return c, skipped, fmt.Errorf("export version %d is newer than this hist (supports %d)", probe.Version, exportVersion)
+				return c, skipped, fmt.Errorf("export version %d is newer than this histdx (supports %d)", probe.Version, exportVersion)
 			}
 			headerSeen = true
 		case "event":
@@ -194,7 +194,7 @@ func importFrom(db *store.DB, r io.Reader) (exportCounts, int, error) {
 		return c, skipped, err
 	}
 	if !headerSeen {
-		return c, skipped, fmt.Errorf("not a hist export: no hist-export header")
+		return c, skipped, fmt.Errorf("not a histdx export: no histdx-export header")
 	}
 	if err := flush(); err != nil {
 		return c, skipped, err

@@ -11,14 +11,14 @@ import (
 
 	xterm "github.com/charmbracelet/x/term"
 
-	"hist/internal/analyze"
-	"hist/internal/runs"
-	"hist/internal/store"
-	"hist/internal/tui"
+	"histdx/internal/analyze"
+	"histdx/internal/runs"
+	"histdx/internal/store"
+	"histdx/internal/tui"
 )
 
-const runUsage = `usage: hist run <label> [--print] [--yes] [--set name=value] [--cwd dir]
-       hist run --list
+const runUsage = `usage: histdx run <label> [--print] [--yes] [--set name=value] [--cwd dir]
+       histdx run --list
 
   --print       print the assembled command, run nothing
   --yes, -y     skip the confirmation prompt
@@ -27,7 +27,7 @@ const runUsage = `usage: hist run <label> [--print] [--yes] [--set name=value] [
   --list, -l    list labels
 `
 
-// runRun implements `hist run <label>`: resolve a label, fill its slots, then
+// runRun implements `histdx run <label>`: resolve a label, fill its slots, then
 // execute it. Interactive by default; --print and --yes make it scriptable.
 func runRun(db *store.DB, args []string) {
 	sets := map[string]string{}
@@ -158,14 +158,14 @@ func runRun(db *store.DB, args []string) {
 		if dir != "" {
 			where = " in " + shortPath(dir)
 		}
-		fmt.Fprintf(os.Stderr, "hist run · %s%s\n  %s\n\n", label.Name, where, command)
+		fmt.Fprintf(os.Stderr, "histdx run · %s%s\n  %s\n\n", label.Name, where, command)
 		if !confirm(reader) {
 			fmt.Fprintln(os.Stderr, "cancelled")
 			return
 		}
 	}
 
-	fmt.Fprintf(os.Stderr, "hist run: %s\n", command)
+	fmt.Fprintf(os.Stderr, "histdx run: %s\n", command)
 	if dir != "" {
 		fmt.Fprintf(os.Stderr, "     in: %s\n", shortPath(dir))
 	}
@@ -173,7 +173,7 @@ func runRun(db *store.DB, args []string) {
 	code, runErr := runShell(command, dir)
 	if runErr == nil {
 		if err := runs.Record(db, command, dir, start, code); err != nil {
-			fmt.Fprintf(os.Stderr, "hist: could not record run: %v\n", err)
+			fmt.Fprintf(os.Stderr, "histdx: could not record run: %v\n", err)
 		}
 	}
 	if runErr != nil {
@@ -210,7 +210,7 @@ func findLabel(labels []tui.Label, name string) *tui.Label {
 func printRunList(labels []tui.Label) {
 	if len(labels) == 0 {
 		fmt.Println("no labels yet — press l in the catalog, or:")
-		fmt.Println(`  hist label add "deploy prod" "docker compose up" "docker compose -f prod.yml up -d"`)
+		fmt.Println(`  histdx label add "deploy prod" "docker compose up" "docker compose -f prod.yml up -d"`)
 		return
 	}
 	fmt.Println("labels")
@@ -227,7 +227,7 @@ func printRunList(labels []tui.Label) {
 		fmt.Printf("  %-*s  %s\n", width, clipText(l.Name, width), dim(l.Template))
 	}
 	fmt.Println()
-	fmt.Println(dim("run one with: hist run <label>"))
+	fmt.Println(dim("run one with: histdx run <label>"))
 }
 
 func clipText(s string, w int) string {

@@ -36,8 +36,33 @@ type DB struct {
 	Path string
 }
 
-// DefaultDataDir returns the platform directory, ignoring HIST_DATA_DIR.
+// DefaultDataDir returns the platform directory, ignoring HISTDX_DATA_DIR.
 func DefaultDataDir() string {
+	switch runtime.GOOS {
+	case "darwin":
+		return filepath.Join(home(), "Library", "Application Support", "histdx")
+	default:
+		if x := os.Getenv("XDG_DATA_HOME"); x != "" {
+			return filepath.Join(x, "histdx")
+		}
+		return filepath.Join(home(), ".local", "share", "histdx")
+	}
+}
+
+// DataDir returns the directory histdx uses, honouring HISTDX_DATA_DIR. The
+// pre-rename HIST_DATA_DIR is still accepted so existing scripts keep working.
+func DataDir() string {
+	if v := os.Getenv("HISTDX_DATA_DIR"); v != "" {
+		return v
+	}
+	if v := os.Getenv("HIST_DATA_DIR"); v != "" {
+		return v
+	}
+	return DefaultDataDir()
+}
+
+// legacyDataDir is where hist (pre-rename) stored its database.
+func legacyDataDir() string {
 	switch runtime.GOOS {
 	case "darwin":
 		return filepath.Join(home(), "Library", "Application Support", "hist")
@@ -49,12 +74,79 @@ func DefaultDataDir() string {
 	}
 }
 
-// DataDir returns the directory hist uses, honouring HIST_DATA_DIR.
-func DataDir() string {
-	if v := os.Getenv("HIST_DATA_DIR"); v != "" {
-		return v
+// MigrateLegacy moves a pre-rename hist data directory into histdx's location.
+// It is a no-op when a data directory override is set or there is nothing to
+// migrate. The returned path is the directory that was migrated into, for
+// callers that want to mention it; errors are reported so startup can decide
+// whether to continue.
+func MigrateLegacy() (string, error) {
+	if os.Getenv("HISTDX_DATA_DIR") != "" || os.Getenv("HIST_DATA_DIR") != "" {
+		return "", nil
 	}
-	return DefaultDataDir()
+	old, cur := legacyDataDir(), DefaultDataDir()
+	if old == cur {
+		return "", nil
+	}
+	if _, err := os.Stat(old); err != nil {
+		return "", nil
+	}
+
+	if _, err := os.Stat(cur); os.IsNotExist(err) {
+		if err := os.MkdirAll(filepath.Dir(cur), 0o700); err != nil {
+			return "", err
+		}
+		if err := os.Rename(old, cur); err != nil {
+			return "", err
+		}
+	} else {
+		if err := os.MkdirAll(cur, 0o700); err != nil {
+			return "", err
+		}
+		for _, suffix := range []string{"", "-wal", "-shm"} {
+			from := filepath.Join(old, "hist.db"+suffix)
+			to := filepath.Join(cur, "histdx.db"+suffix)
+			if !fileExists(from) || fileExists(to) {
+				continue
+			}
+			if err := os.Rename(from, to); err != nil {
+				return "", err
+			}
+		}
+		// The spool is append-only, so merging it is safe.
+		if b, err := os.ReadFile(filepath.Join(old, "capture.log")); err == nil && len(b) > 0 {
+			f, err := os.OpenFile(filepath.Join(cur, "capture.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+			if err != nil {
+				return "", err
+			}
+			if _, err := f.Write(b); err != nil {
+				f.Close()
+				return "", err
+			}
+			if err := f.Close(); err != nil {
+				return "", err
+			}
+			_ = os.Remove(filepath.Join(old, "capture.log"))
+		}
+		_ = os.Remove(old) // only succeeds when the directory is empty
+	}
+
+	// Inside the directory the database is still named hist.db.
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		from := filepath.Join(cur, "hist.db"+suffix)
+		to := filepath.Join(cur, "histdx.db"+suffix)
+		if !fileExists(from) || fileExists(to) {
+			continue
+		}
+		if err := os.Rename(from, to); err != nil {
+			return "", err
+		}
+	}
+	return cur, nil
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }
 
 func home() string {

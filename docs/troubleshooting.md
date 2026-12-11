@@ -2,41 +2,41 @@
 
 ## Why only N days?
 
-The timeline hint appears while your **data span** is under 90 days. It is not about configuration: `hist init` and Atuin record forward only, so they cannot create the missing past. The message disappears when the oldest event in the database is 90 days before the newest.
+The timeline hint appears while your **data span** is under 90 days. It is not about configuration: `histdx init` and Atuin record forward only, so they cannot create the missing past. The message disappears when the oldest event in the database is 90 days before the newest.
 
-Flat history also silently truncates at `SAVEHIST` (zsh) or `HISTFILESIZE` (bash). `hist doctor` prints the exact lines to add; they only affect the future. The only way to get older data back is to import a source that still has it (a backup, another machine, an export).
+Flat history also silently truncates at `SAVEHIST` (zsh) or `HISTFILESIZE` (bash). `histdx doctor` prints the exact lines to add; they only affect the future. The only way to get older data back is to import a source that still has it (a backup, another machine, an export).
 
 ## Project shows `—`, or the column disappeared
 
 `—` means the working directory was never recorded. Flat history files store commands and timestamps only. The project column is hidden entirely unless more than 80% of sessions have a directory, because a column of `—` is noise.
 
-Fix: install the capture hook (`hist init --write`) or use Atuin. New commands gain cwd, exit code and duration; historical ones cannot.
+Fix: install the capture hook (`histdx init --write`) or use Atuin. New commands gain cwd, exit code and duration; historical ones cannot.
 
 ## Duplicates
 
-Two recorders are active. The usual case is the zsh hook **and** Atuin. `hist doctor` reports:
+Two recorders are active. The usual case is the zsh hook **and** Atuin. `histdx doctor` reports:
 
 > capture hook and atuin are both recording — commands will duplicate; keep one
 
 ```sh
-hist init --remove       # keep Atuin
+histdx init --remove       # keep Atuin
 # or uninstall Atuin      # keep the hook
 ```
 
-A second case is `atuin import auto`: it backfills Atuin from `.zsh_history`, and those rows arrive in hist alongside the flat rows hist already imported. hist does not currently merge Atuin rows against existing flat rows. If you need the backfill, the overlap will double until a merge ships; otherwise skip it — hist already has the past.
+A second case is `atuin import auto`: it backfills Atuin from `.zsh_history`, and those rows arrive in histdx alongside the flat rows histdx already imported. histdx does not currently merge Atuin rows against existing flat rows. If you need the backfill, the overlap will double until a merge ships; otherwise skip it — histdx already has the past.
 
-A third case is `hist import --flat` while a hook or Atuin is active. That flag forces a flat merge by design.
+A third case is `histdx import --flat` while a hook or Atuin is active. That flag forces a flat merge by design.
 
-When the hook block is removed with `hist init --remove`, the next run sees no hook and re-imports the flat file, which duplicates commands the hook had already recorded. New flat imports now drop copies of commands a richer source recorded within two seconds. For history collected before that fix:
+When the hook block is removed with `histdx init --remove`, the next run sees no hook and re-imports the flat file, which duplicates commands the hook had already recorded. New flat imports now drop copies of commands a richer source recorded within two seconds. For history collected before that fix:
 
 ```sh
-hist dedupe --dry-run   # count
-hist dedupe             # remove the flat copies, keep the hook/atuin ones
+histdx dedupe --dry-run   # count
+histdx dedupe             # remove the flat copies, keep the hook/atuin ones
 ```
 
 ## My label disappeared, or a new one replaced it
 
-Labels are **one per command family** (`signature`). `hist label add` with the same signature but a different name is refused unless you pass `--force`. The TUI's label form edits the existing label in place, so it does not need the flag.
+Labels are **one per command family** (`signature`). `histdx label add` with the same signature but a different name is refused unless you pass `--force`. The TUI's label form edits the existing label in place, so it does not need the flag.
 
 If you removed history that a label pointed at, the label remains and is marked `stale`; its template still works.
 
@@ -44,31 +44,31 @@ If you removed history that a label pointed at, the label remains and is marked 
 
 Search is **newest-first** by default. Press `ctrl+s` for best-match ordering; the footer shows `newest` or `best match`. Identical commands are collapsed with `×N`; `ctrl+a` shows every occurrence.
 
-## `hist run` refuses
+## `histdx run` refuses
 
 - **`refusing to run without confirmation; pass --yes`** — stdin is not a terminal (piped, cron, CI). Add `--yes`.
 - **`slot "x" has no value and stdin is not a terminal`** — provide `--set x=value` (repeatable).
 - **`no slot "x" in this template`** — the `--set` name does not match any `{slot}`. The error lists the real slots.
-- **`no label named …`** — run `hist run --list`; names are case-insensitive but must otherwise match.
+- **`no label named …`** — run `histdx run --list`; names are case-insensitive but must otherwise match.
 
-`hist run` does not ask when `--print` is used, since nothing executes.
+`histdx run` does not ask when `--print` is used, since nothing executes.
 
 ## Runs in my history
 
-A command launched by `hist run` or the TUI **is** recorded, as source `hist`, with the real command, exit code, duration and cwd. The shell hook skips `hist` invocations (including `./hist`), so you should not see a duplicate wrapper row. If you do, you are running an older hook: re-run `hist init --write` and open a new shell.
+A command launched by `histdx run` or the TUI **is** recorded, as source `histdx`, with the real command, exit code, duration and cwd. The shell hook skips `histdx` invocations (including `./histdx`), so you should not see a duplicate wrapper row. If you do, you are running an older hook: re-run `histdx init --write` and open a new shell.
 
 ## `No history found`
 
-`hist` looked for Atuin, `$HISTFILE`/`~/.zsh_history`, `~/.bash_history`, fish history and McFly, and found nothing readable.
+`histdx` looked for Atuin, `$HISTFILE`/`~/.zsh_history`, `~/.bash_history`, fish history and McFly, and found nothing readable.
 
 - Check that the file exists and has content.
 - Set `HISTFILE=/path/to/history` if your shell stores it elsewhere.
 - bash history needs timestamps (`HISTTIMEFORMAT='%s'`) to appear on a timeline.
-- `hist doctor` shows what it detected.
+- `histdx doctor` shows what it detected.
 
 ## Bash imported nothing
 
-`hist import` reports `bash  N parsed  0 kept` with a note. Bash only writes timestamps when `HISTTIMEFORMAT` is set **before** the commands run:
+`histdx import` reports `bash  N parsed  0 kept` with a note. Bash only writes timestamps when `HISTTIMEFORMAT` is set **before** the commands run:
 
 ```bash
 # ~/.bashrc
@@ -78,58 +78,58 @@ HISTFILESIZE=200000
 shopt -s histappend
 ```
 
-Only new commands gain timestamps; existing lines cannot be placed on a timeline. `hist doctor` reports the same and prints these lines. For cwd, exit codes and durations on bash, use Atuin.
+Only new commands gain timestamps; existing lines cannot be placed on a timeline. `histdx doctor` reports the same and prints these lines. For cwd, exit codes and durations on bash, use Atuin.
 
 ## Up arrow doesn't open the picker
 
-- It is opt-in: install with `hist init --write --keys`, then open a new shell. `hist init --keys` alone only previews; `hist doctor` shows `keys off` until the `--write` run.
-- The block embeds the binary's absolute path. If you moved `hist`, re-run `hist init --write --keys`, or set `HIST_BIN=/path/to/hist`.
+- It is opt-in: install with `histdx init --write --keys`, then open a new shell. `histdx init --keys` alone only previews; `histdx doctor` shows `keys off` until the `--write` run.
+- The block embeds the binary's absolute path. If you moved `histdx`, re-run `histdx init --write --keys`, or set `HISTDX_BIN=/path/to/histdx`.
 - It binds Up and Ctrl-R. Atuin or fzf may bind the same keys; keep one.
 - On bash there is no hook installer. Bind Ctrl-R manually:
 
 ```bash
-__hist_pick() {
+__histdx_pick() {
   local cmd
-  cmd=$(command hist pick --query "$READLINE_LINE") || return
+  cmd=$(command histdx pick --query "$READLINE_LINE") || return
   READLINE_LINE=$cmd
   READLINE_POINT=${#READLINE_LINE}
 }
-bind -x '"\C-r": __hist_pick'
+bind -x '"\C-r": __histdx_pick'
 ```
 
 Up arrow binding in bash depends on the terminal's escape sequences and is not installed for you.
 
 ## The timeline is bars, not a calendar
 
-Under 56 days of data, a calendar would be almost entirely empty, so hist uses a full-width daily pulse. The calendar appears once the span justifies it.
+Under 56 days of data, a calendar would be almost entirely empty, so histdx uses a full-width daily pulse. The calendar appears once the span justifies it.
 
 ## The spool is large
 
-`capture.log` rotates at 8 MB (`HIST_CAPTURE_MAX_BYTES` to change). A previous generation (`capture.log.1`) is kept until the next launch to catch writes that were in flight during rotation. `hist capture compact` forces a rotation now. Raw spool text is discarded on rotation; the database keeps the redacted copy.
+`capture.log` rotates at 8 MB (`HISTDX_CAPTURE_MAX_BYTES` to change). A previous generation (`capture.log.1`) is kept until the next launch to catch writes that were in flight during rotation. `histdx capture compact` forces a rotation now. Raw spool text is discarded on rotation; the database keeps the redacted copy.
 
-Deleting `capture.log` while a shell has it open is safe for that shell (appends recreate it), but unread bytes are lost. Use `hist capture compact` instead.
+Deleting `capture.log` while a shell has it open is safe for that shell (appends recreate it), but unread bytes are lost. Use `histdx capture compact` instead.
 
-## `hist init` says zsh is the only supported shell
+## `histdx init` says zsh is the only supported shell
 
-The hook is zsh-only today. On bash or fish, use Atuin; hist imports its cwd, exit codes and durations. `hist init --print` still prints the zsh block if you want it for reference or a dotfiles repo.
+The hook is zsh-only today. On bash or fish, use Atuin; histdx imports its cwd, exit codes and durations. `histdx init --print` still prints the zsh block if you want it for reference or a dotfiles repo.
 
 ## The database is locked or unreadable
 
-hist opens Atuin's database **read-only**, so concurrent Atuin writes are fine. hist's own database uses WAL and is only written by hist processes. If a second hist is importing at the same moment, writes serialize; retry.
+histdx opens Atuin's database **read-only**, so concurrent Atuin writes are fine. histdx's own database uses WAL and is only written by histdx processes. If a second histdx is importing at the same moment, writes serialize; retry.
 
 ## I want to reset everything
 
 ```sh
-rm -rf "$HOME/Library/Application Support/hist"   # macOS
-# or: rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/hist"
-hist
+rm -rf "$HOME/Library/Application Support/histdx"   # macOS
+# or: rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/histdx"
+histdx
 ```
 
-This removes events, labels and cursors. It does not touch Atuin's database or your shell history files. Run `hist import` (or just open the TUI) to rebuild from available sources.
+This removes events, labels and cursors. It does not touch Atuin's database or your shell history files. Run `histdx import` (or just open the TUI) to rebuild from available sources.
 
 ## Labels don't sync across machines
 
-Correct: only history is imported, and labels live in the local SQLite file. Atuin syncs commands, not hist's labels. Recreate labels per machine, or copy the `labels` table:
+Correct: only history is imported, and labels live in the local SQLite file. Atuin syncs commands, not histdx's labels. Recreate labels per machine, or copy the `labels` table:
 
 ```sh
 sqlite3 old.db "select name, signature, template from labels;" > labels.txt
@@ -147,7 +147,7 @@ Success rates use **known** exit codes only. Flat history has none; the UI shows
 
 - No Windows shell support.
 - Capture hook: zsh only.
-- Runs launched by hist are not recorded.
+- Runs launched by histdx are not recorded.
 - Labels and pins are local; no sync.
 - Template slot inference is strict: only variants matching the template's literals contribute.
 - No LLM narration yet. It is deliberately last: a session is a bounded object, so it can be added later without touching search or storage.

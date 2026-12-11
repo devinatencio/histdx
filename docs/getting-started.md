@@ -9,21 +9,21 @@
 ## Install
 
 ```sh
-git clone <repo> && cd hist
+git clone <repo> && cd histdx
 make install          # go install .
 # or
-make build && ./hist
+make build && ./histdx
 ```
 
-The binary is `hist`. It works from any directory.
+The binary is `histdx`. It works from any directory.
 
 ## First run
 
 ```sh
-hist
+histdx
 ```
 
-On an empty database `hist` looks for, in order:
+On an empty database `histdx` looks for, in order:
 
 - Atuin's `history.db` (richest: cwd, exit, duration)
 - `~/.zsh_history` (or `$HISTFILE`)
@@ -33,9 +33,9 @@ On an empty database `hist` looks for, in order:
 
 It imports what it finds into SQLite at:
 
-- macOS: `~/Library/Application Support/hist/hist.db`
-- Linux: `${XDG_DATA_HOME:-~/.local/share}/hist/hist.db`
-- anywhere: `$HIST_DATA_DIR/hist.db`
+- macOS: `~/Library/Application Support/histdx/histdx.db`
+- Linux: `${XDG_DATA_HOME:-~/.local/share}/histdx/histdx.db`
+- anywhere: `$HISTDX_DATA_DIR/histdx.db`
 
 The first import is persisted. The TUI then loads it into memory to build the calendar, search index, sessions and families. Nothing is lost when you quit.
 
@@ -46,27 +46,27 @@ This is the most important decision, and you should pick **exactly one**:
 | Option | What you get | When to choose it |
 | --- | --- | --- |
 | **Atuin** | cwd, exit code, duration, hostname, sync across machines, Ctrl-R UI | You want a mature recorder, multiple shells, or multiple machines |
-| **`hist init` (zsh hook)** | cwd, exit code, duration, no extra dependency | You use zsh and want the smallest possible setup |
+| **`histdx init` (zsh hook)** | cwd, exit code, duration, no extra dependency | You use zsh and want the smallest possible setup |
 | **Neither (flat files)** | timestamps and commands only | You just want to look at what is already there |
 
-Running both Atuin and the hook records every command twice; `hist doctor` warns about it.
+Running both Atuin and the hook records every command twice; `histdx doctor` warns about it.
 
 ### Option A: the zsh hook
 
 ```sh
-hist init            # preview the exact block; changes nothing
-hist init --write    # back up ~/.zshrc, then install
+histdx init            # preview the exact block; changes nothing
+histdx init --write    # back up ~/.zshrc, then install
 ```
 
-Open a new terminal (or `source ~/.zshrc`), run a command, then `hist`. New commands now carry cwd, exit code and duration. `hist init --remove` takes it back out. `hist init --print` prints the block for a dotfiles repo.
+Open a new terminal (or `source ~/.zshrc`), run a command, then `histdx`. New commands now carry cwd, exit code and duration. `histdx init --remove` takes it back out. `histdx init --print` prints the block for a dotfiles repo.
 
-**Optional: Up-arrow search.** `hist init --write --keys` also binds Up and Ctrl-R to `hist pick`:
+**Optional: Up-arrow search.** `histdx init --write --keys` also binds Up and Ctrl-R to `histdx pick`:
 
 ```zsh
 # press Up, type, Enter inserts the selected command; Enter again runs it
 ```
 
-It replaces the shell's normal Up/Ctrl-R and overrides Atuin's bindings if both are installed. The block embeds the absolute path of the `hist` binary, so it works even when `hist` is not on `PATH`; set `HIST_BIN` to override.
+It replaces the shell's normal Up/Ctrl-R and overrides Atuin's bindings if both are installed. The block embeds the absolute path of the `histdx` binary, so it works even when `histdx` is not on `PATH`; set `HISTDX_BIN` to override.
 
 Details, including what it does to `SAVEHIST` and how the spool rotates: **[Capture](capture.md)**.
 
@@ -75,19 +75,19 @@ Details, including what it does to `SAVEHIST` and how the spool rotates: **[Capt
 ```sh
 brew install atuin
 atuin init zsh                 # follow Atuin's installer for other shells
-hist init --remove             # remove the hist hook if it was installed
+histdx init --remove             # remove the histdx hook if it was installed
 ```
 
-Open a new shell. `hist` imports Atuin's database incrementally on every launch. Do not run `atuin import auto` to backfill until you read the duplicate note in [Capture](capture.md#switching-to-atuin).
+Open a new shell. `histdx` imports Atuin's database incrementally on every launch. Do not run `atuin import auto` to backfill until you read the duplicate note in [Capture](capture.md#switching-to-atuin).
 
 ### Option C: flat files only
 
-Do nothing. `hist` re-imports a flat file when its size or mtime changes, so the timeline stays current. You will not get directories or exit codes, and the review will say **no directory context** rather than invent them.
+Do nothing. `histdx` re-imports a flat file when its size or mtime changes, so the timeline stays current. You will not get directories or exit codes, and the review will say **no directory context** rather than invent them.
 
 ## Check your setup
 
 ```sh
-hist doctor
+histdx doctor
 ```
 
 It reports:
@@ -99,7 +99,7 @@ It reports:
 - context coverage: what fraction of recent commands have exit codes and cwd
 - findings and exact fixes
 
-`hist doctor` is also where the "only N days tracked" warning comes from. It is based on your data span, not your configuration; see [Troubleshooting](troubleshooting.md#why-only-n-days).
+`histdx doctor` is also where the "only N days tracked" warning comes from. It is based on your data span, not your configuration; see [Troubleshooting](troubleshooting.md#why-only-n-days).
 
 ## The five-minute tour
 
@@ -115,7 +115,7 @@ It reports:
 
 | Path | Contents |
 | --- | --- |
-| `hist.db` | events, labels, meta (import cursors, fingerprints) |
+| `histdx.db` | events, labels, meta (import cursors, fingerprints) |
 | `capture.log` | append-only spool from the zsh hook, `0600` |
 | `capture.log.1` | previous spool generation, drained on the next launch |
 
@@ -132,12 +132,12 @@ The schema migrates itself with `CREATE TABLE IF NOT EXISTS`; existing data and 
 ## Uninstalling
 
 ```sh
-hist init --remove            # if you installed the hook
-rm -rf ~/Library/Application\ Support/hist   # macOS
-# or: rm -rf ~/.local/share/hist             # Linux
-rm "$(command -v hist)"
+histdx init --remove            # if you installed the hook
+rm -rf ~/Library/Application\ Support/histdx   # macOS
+# or: rm -rf ~/.local/share/histdx             # Linux
+rm "$(command -v histdx)"
 ```
 
-If you used Atuin, removing `hist` does not touch Atuin's database.
+If you used Atuin, removing `histdx` does not touch Atuin's database.
 
 Next: **[Timeline](timeline.md)** or jump to **[Keyboard](keyboard.md)**.

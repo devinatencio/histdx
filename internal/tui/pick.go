@@ -8,7 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
-	"hist/internal/analyze"
+	"histdx/internal/analyze"
 )
 
 // PickModel is a minimal command selector for the shell widget. The UI renders
@@ -91,7 +91,7 @@ func (m *PickModel) refresh() {
 		return
 	}
 	hits := m.ix.Search(m.query, 300)
-	// Never offer hist's own invocations: selecting one would launch the TUI
+	// Never offer histdx's own invocations: selecting one would launch the TUI
 	// instead of running the command the user was looking for.
 	filtered := hits[:0]
 	for _, h := range hits {
@@ -107,7 +107,7 @@ func isHistCommand(cmd string) bool {
 	if len(fields) == 0 {
 		return false
 	}
-	return filepath.Base(fields[0]) == "hist"
+	return filepath.Base(fields[0]) == "histdx"
 }
 
 // recentUnique returns the newest distinct commands, preserving order.
@@ -209,7 +209,7 @@ func (m *PickModel) row(i int) string {
 }
 
 func pickHeader(th *Theme, width, count int) string {
-	left := th.Title.Render("hist") + th.Dim.Render("  ·  pick")
+	left := th.Title.Render("histdx") + th.Dim.Render("  ·  pick")
 	right := th.Faint.Render(fmt.Sprintf("%d", count))
 	gap := width - lipgloss.Width(left) - lipgloss.Width(right)
 	if gap < 1 {

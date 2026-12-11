@@ -7,7 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"hist/internal/analyze"
+	"histdx/internal/analyze"
 )
 
 type streamRow struct {
@@ -183,7 +183,7 @@ func (m *Model) viewStream() []string {
 			lines = append(lines, m.streamLine(r.s, i == m.streamRow, showProject))
 		}
 		if !showProject {
-			lines = append(lines, "", "  "+th.Faint.Render("no directory context — `hist init` records cwd, exit and duration"))
+			lines = append(lines, "", "  "+th.Faint.Render("no directory context — `histdx init` records cwd, exit and duration"))
 		}
 	}
 

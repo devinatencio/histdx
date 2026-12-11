@@ -7,10 +7,10 @@ import (
 	"runtime"
 	"time"
 
-	"hist/internal/analyze"
-	"hist/internal/bench"
-	"hist/internal/store"
-	"hist/internal/tui"
+	"histdx/internal/analyze"
+	"histdx/internal/bench"
+	"histdx/internal/store"
+	"histdx/internal/tui"
 )
 
 // runBench measures a synthetic corpus end to end against a temporary database.
@@ -37,16 +37,16 @@ func runBench(args []string) {
 		}
 	}
 
-	dir, err := os.MkdirTemp("", "hist-bench-")
+	dir, err := os.MkdirTemp("", "histdx-bench-")
 	if err != nil {
 		fatal("%v", err)
 	}
 	if !keep {
 		defer os.RemoveAll(dir)
 	}
-	dbPath := filepath.Join(dir, "hist.db")
+	dbPath := filepath.Join(dir, "histdx.db")
 
-	fmt.Printf("hist bench · %s events\n\n", comma(n))
+	fmt.Printf("histdx bench · %s events\n\n", comma(n))
 
 	runtime.GC()
 	var base, after runtime.MemStats
@@ -115,7 +115,7 @@ func runBench(args []string) {
 	}
 
 	fmt.Println("\n  render (120×40)")
-	m := tui.New(tui.Options{Index: ix, NoAnim: true, Title: "hist bench"})
+	m := tui.New(tui.Options{Index: ix, NoAnim: true, Title: "histdx bench"})
 	fmt.Printf("    %-12s %v\n", "timeline", bestOf(3, func() { _ = m.Snapshot(120, 40, "") }))
 	m.ShowStream()
 	fmt.Printf("    %-12s %v\n", "stream", bestOf(3, func() { _ = m.Snapshot(120, 40, "") }))

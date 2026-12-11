@@ -10,9 +10,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"hist/internal/analyze"
-	"hist/internal/store"
-	"hist/internal/tui"
+	"histdx/internal/analyze"
+	"histdx/internal/store"
+	"histdx/internal/tui"
 )
 
 // runDemo opens the timeline over a synthetic year of history. It never touches
@@ -25,11 +25,11 @@ func runDemo(noAnim bool) {
 		Labels: demoLabels(),
 		Doctor: []string{
 			"this is synthetic data, generated for the demo",
-			"run `hist` to see your own history",
-			"run `hist doctor` to check how much you are keeping",
+			"run `histdx` to see your own history",
+			"run `histdx doctor` to check how much you are keeping",
 		},
 		NoAnim: noAnim,
-		Title:  "hist demo",
+		Title:  "histdx demo",
 	})
 	p := tea.NewProgram(m)
 	if _, err := p.Run(); err != nil {

@@ -6,7 +6,7 @@ import (
 	"math/rand"
 	"time"
 
-	"hist/internal/store"
+	"histdx/internal/store"
 )
 
 var repos = []string{

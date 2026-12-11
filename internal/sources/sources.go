@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"hist/internal/redact"
-	"hist/internal/store"
+	"histdx/internal/redact"
+	"histdx/internal/store"
 
 	_ "modernc.org/sqlite"
 )
@@ -38,7 +38,7 @@ func validTS(ts int64) bool {
 // FingerprintKey stores the last state of the flat history sources.
 const FingerprintKey = "flat_fingerprint"
 
-// Fingerprint identifies the state of the flat files hist imports. It is
+// Fingerprint identifies the state of the flat files histdx imports. It is
 // cheap: a stat per source. Used to re-import only when something changed.
 func Fingerprint() string {
 	var parts []string
@@ -72,7 +72,7 @@ func firstExisting(paths []string) string {
 // Options controls an import run.
 type Options struct {
 	// SkipFlat ignores zsh/bash/fish files because a richer source (atuin or
-	// the hist capture hook) is already recording those commands.
+	// the histdx capture hook) is already recording those commands.
 	SkipFlat bool
 }
 
@@ -174,7 +174,7 @@ func ImportAll(db *store.DB, opts Options) ([]Result, int, error) {
 		return results, 0, err
 	}
 	// Atuin is canonical when present: remove flat and hook copies of commands
-	// it has recorded. This also cleans the transition from the hist hook.
+	// it has recorded. This also cleans the transition from the histdx hook.
 	if foundAtuin {
 		_, _ = db.DeleteFlatDuplicates()
 		_, _ = db.DeleteHookDuplicates()

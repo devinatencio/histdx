@@ -7,8 +7,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"hist/internal/analyze"
-	"hist/internal/store"
+	"histdx/internal/analyze"
+	"histdx/internal/store"
 )
 
 type fakeStore struct {

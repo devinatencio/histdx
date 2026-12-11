@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"hist/internal/bench"
+	"histdx/internal/bench"
 )
 
 const benchN = 500000

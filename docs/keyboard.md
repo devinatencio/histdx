@@ -151,7 +151,7 @@ While typing a value: `enter` commits, `esc` cancels, `←` `→` move the curso
 
 `esc`, `q`, `?`, `enter` or `space` closes.
 
-## Shell picker (`hist pick`, Up / Ctrl-R)
+## Shell picker (`histdx pick`, Up / Ctrl-R)
 
 | Key | Action |
 | --- | --- |

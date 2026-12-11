@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"hist/internal/store"
+	"histdx/internal/store"
 )
 
 func TestExportImportRoundTrip(t *testing.T) {
@@ -33,7 +33,7 @@ func TestExportImportRoundTrip(t *testing.T) {
 	if counts.Events != 2 || counts.Labels != 1 {
 		t.Fatalf("export counts = %+v", counts)
 	}
-	if !strings.Contains(buf.String(), `"type":"hist-export"`) {
+	if !strings.Contains(buf.String(), `"type":"histdx-export"`) {
 		t.Fatalf("missing header:\n%s", buf.String())
 	}
 
@@ -87,7 +87,7 @@ func TestImportRejectsBadHeader(t *testing.T) {
 	if _, _, err := importFrom(db, strings.NewReader(`{"type":"event","ts":1,"cmd":"ls"}`)); err == nil {
 		t.Fatal("import without a header should fail")
 	}
-	if _, _, err := importFrom(db, strings.NewReader(`{"type":"hist-export","version":99}`)); err == nil {
+	if _, _, err := importFrom(db, strings.NewReader(`{"type":"histdx-export","version":99}`)); err == nil {
 		t.Fatal("newer export version should fail")
 	}
 }
@@ -97,7 +97,7 @@ func TestImportSkipsGarbageAndRedacts(t *testing.T) {
 	defer db.Close()
 
 	doc := strings.Join([]string{
-		`{"type":"hist-export","version":1}`,
+		`{"type":"histdx-export","version":1}`,
 		`{"type":"nonsense"}`,
 		`{"type":"event","ts":0,"cmd":""}`,
 		`{"type":"event","ts":1795304618,"cmd":"export TOKEN=supersecretvalue"}`,

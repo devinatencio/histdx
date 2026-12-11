@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"hist/internal/store"
+	"histdx/internal/store"
 )
 
 func TestParseZsh(t *testing.T) {
@@ -85,20 +85,20 @@ func TestNormTS(t *testing.T) {
 
 func TestFingerprintTracksChanges(t *testing.T) {
 	dir := t.TempDir()
-	hist := filepath.Join(dir, "zsh_history")
+	histdx := filepath.Join(dir, "zsh_history")
 	t.Setenv("HOME", dir)
-	t.Setenv("HISTFILE", hist)
+	t.Setenv("HISTFILE", histdx)
 	t.Setenv("BASH_HISTORY", "")
 	t.Setenv("ATUIN_DB", "")
 	t.Setenv("MCFLY_HISTORY_DB", "")
-	if err := os.WriteFile(hist, []byte(": 1795304618:0;ls\n"), 0o600); err != nil {
+	if err := os.WriteFile(histdx, []byte(": 1795304618:0;ls\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	fp1 := Fingerprint()
 	if fp1 == "" {
 		t.Fatal("empty fingerprint with a history file present")
 	}
-	if err := os.WriteFile(hist, []byte(": 1795304618:0;ls\n: 1795304700:0;pwd\n"), 0o600); err != nil {
+	if err := os.WriteFile(histdx, []byte(": 1795304618:0;ls\n: 1795304700:0;pwd\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if fp2 := Fingerprint(); fp2 == fp1 {
@@ -108,16 +108,16 @@ func TestFingerprintTracksChanges(t *testing.T) {
 
 func TestImportAllStoresFingerprint(t *testing.T) {
 	dir := t.TempDir()
-	hist := filepath.Join(dir, "zsh_history")
+	histdx := filepath.Join(dir, "zsh_history")
 	t.Setenv("HOME", dir)
-	t.Setenv("HISTFILE", hist)
+	t.Setenv("HISTFILE", histdx)
 	t.Setenv("BASH_HISTORY", "")
 	t.Setenv("ATUIN_DB", "")
 	t.Setenv("MCFLY_HISTORY_DB", "")
-	if err := os.WriteFile(hist, []byte(": 1795304618:0;git status\n"), 0o600); err != nil {
+	if err := os.WriteFile(histdx, []byte(": 1795304618:0;git status\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	db, err := store.Open(filepath.Join(dir, "hist.db"))
+	db, err := store.Open(filepath.Join(dir, "histdx.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestAtuinIncrementalImport(t *testing.T) {
 		}
 	}
 
-	db, err := store.Open(filepath.Join(dir, "hist.db"))
+	db, err := store.Open(filepath.Join(dir, "histdx.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -285,7 +285,7 @@ func TestAtuinUUIDAndSoftDeletes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	db, err := store.Open(filepath.Join(dir, "hist.db"))
+	db, err := store.Open(filepath.Join(dir, "histdx.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

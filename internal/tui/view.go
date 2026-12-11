@@ -12,14 +12,14 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/mattn/go-runewidth"
 
-	"hist/internal/analyze"
+	"histdx/internal/analyze"
 )
 
 // View renders the current screen.
 func (m *Model) View() tea.View {
 	v := tea.NewView(fit(m.render(), m.w, m.h))
 	v.AltScreen = true
-	v.WindowTitle = "hist · your shell history, visualized"
+	v.WindowTitle = "histdx · your shell history, visualized"
 	return v
 }
 
@@ -149,15 +149,15 @@ func (m *Model) viewTimeline() []string {
 // starts, so this mostly appears in snapshot mode and on exotic systems.
 func (m *Model) viewEmpty() []string {
 	th := m.th
-	lines := []string{th.Title.Render("hist"), ""}
+	lines := []string{th.Title.Render("histdx"), ""}
 	lines = append(lines, "  "+th.Text.Render("No shell history found."))
 	lines = append(lines, "")
 	for _, l := range []string{
-		"hist looks for ~/.zsh_history, ~/.bash_history, fish history,",
+		"histdx looks for ~/.zsh_history, ~/.bash_history, fish history,",
 		"atuin's database and mcfly's database.",
 		"",
-		"  hist import    scan them now",
-		"  hist demo      see what a year of history looks like",
+		"  histdx import    scan them now",
+		"  histdx demo      see what a year of history looks like",
 	} {
 		lines = append(lines, "  "+th.Dim.Render(l))
 	}
@@ -676,7 +676,7 @@ func (m *Model) viewDay() []string {
 			lines = append(lines, m.sessionSub(sessions[i], m.w))
 		}
 		if !showProject {
-			lines = append(lines, "", "  "+m.th.Faint.Render("no directory context — `hist init` records cwd, exit and duration"))
+			lines = append(lines, "", "  "+m.th.Faint.Render("no directory context — `histdx init` records cwd, exit and duration"))
 		}
 	}
 
@@ -762,7 +762,7 @@ func (m *Model) viewReview() []string {
 		lines = append(lines, "")
 		if r.NoContext {
 			lines = append(lines, "  "+th.Warn.Render("no directory context")+
-				th.Dim.Render(" — run `hist init` to record cwd and exit codes"))
+				th.Dim.Render(" — run `histdx init` to record cwd and exit codes"))
 		} else {
 			lines = append(lines, "  "+th.Faint.Render("PROJECTS"))
 			maxWall := time.Duration(1)
@@ -1042,7 +1042,7 @@ func (m *Model) viewHelp() []string {
 
 func (m *Model) header(parts ...string) string {
 	th := m.th
-	word := "hist"
+	word := "histdx"
 	if m.label != "" {
 		word = m.label
 	}
@@ -1106,7 +1106,7 @@ func (m *Model) footerWith(right string, pairs ...string) string {
 func (m *Model) hint() string {
 	span := m.ix.Span()
 	if span > 0 && span < 90 {
-		return fmt.Sprintf("only %d days tracked — run `hist doctor` to keep more history", span)
+		return fmt.Sprintf("only %d days tracked — run `histdx doctor` to keep more history", span)
 	}
 	return ""
 }

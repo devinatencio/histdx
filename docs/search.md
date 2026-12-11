@@ -33,8 +33,8 @@ Identical commands collapse into one row with a `×N` badge:
 ## Result rows
 
 ```
-▌ · Dec 10 21:11  cat ~/.zsh_history          ~/Code/hist
-  ✗ Dec 10 21:04  cat '~/Library/.../log'     ~/Code/hist
+▌ · Dec 10 21:11  cat ~/.zsh_history          ~/Code/histdx
+  ✗ Dec 10 21:04  cat '~/Library/.../log'     ~/Code/histdx
 ```
 
 - `·` normal exit, `✗` a recorded failure, `?` not shown (unknown exits stay `·`).
@@ -85,7 +85,7 @@ If the family is already labelled, the form warns that saving replaces its templ
 
 ## Performance
 
-Measured at 500,000 events with `hist bench`:
+Measured at 500,000 events with `histdx bench`:
 
 - **Newest-first (default): 40µs–0.6ms.** It walks the timeline backwards and stops once the page is full, so it never scans the whole corpus for a common query.
 - **Best-match (`ctrl+s`): 13–37ms.** It scores every match and sorts them. That is the cost of relevance ordering, and why it is a toggle.

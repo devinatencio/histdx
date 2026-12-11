@@ -13,7 +13,7 @@ import (
 
 	"github.com/sahilm/fuzzy"
 
-	"hist/internal/store"
+	"histdx/internal/store"
 )
 
 // Event is a stored event with derived fields cached at load time.

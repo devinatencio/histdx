@@ -3,7 +3,7 @@
 Search answers "what did I run?" The catalog answers "what can I do here?" Press `c`.
 
 ```
-hist · catalog · 43 families · 5 labeled
+histdx · catalog · 43 families · 5 labeled
 
 ▌ ★ deploy api                        ×75   94%    ★ deploy api
   ★ dev stack                         ×84   91%    kubectl rollout restart
@@ -43,20 +43,20 @@ From the TUI: `l` (or `e`) on a catalog row opens the form. `x` removes a label 
 From the CLI:
 
 ```sh
-hist label list
-hist label add "deploy prod" "docker compose up" "docker compose -f prod.yml up -d"
-hist label add "ssh host" "ssh" "ssh {host}"
-hist label rm "docker compose up"
+histdx label list
+histdx label add "deploy prod" "docker compose up" "docker compose -f prod.yml up -d"
+histdx label add "ssh host" "ssh" "ssh {host}"
+histdx label rm "docker compose up"
 ```
 
-`hist label add` refuses to silently replace a family's existing label. `--force` replaces it (the form in the TUI edits in place, so it does not need this).
+`histdx label add` refuses to silently replace a family's existing label. `--force` replaces it (the form in the TUI edits in place, so it does not need this).
 
 ## Template slots
 
 A template can leave parts open:
 
 ```
-hist · fill · ssh
+histdx · fill · ssh
 
   ssh {host}
 
@@ -111,18 +111,18 @@ From the TUI, `r` on a catalog row (or a family/session command) shows the comma
 From the CLI:
 
 ```sh
-hist run "deploy prod"                  # prompts for slots, shows the command, asks
-hist run "deploy prod" --print          # print the assembled command, run nothing
-hist run "ssh host" --set host=web01 --yes
-hist run --list
+histdx run "deploy prod"                  # prompts for slots, shows the command, asks
+histdx run "deploy prod" --print          # print the assembled command, run nothing
+histdx run "ssh host" --set host=web01 --yes
+histdx run --list
 ```
 
 - Runs in the label's usual directory (the family's most common cwd), or `--cwd dir`.
 - Without a TTY it refuses to prompt or confirm; pass `--set` and `--yes`.
-- The child's exit code becomes `hist`'s exit code.
-- `--print` is the scripting primitive: `$(hist run --print deploy)`.
+- The child's exit code becomes `histdx`'s exit code.
+- `--print` is the scripting primitive: `$(histdx run --print deploy)`.
 
-A run launched by `hist` **is** recorded: after the child exits, hist inserts an event with source `hist` containing the assembled command, its exit code, duration and directory. It is redacted like any other command, appears in the timeline/sessions/review, and counts toward the family's success rate. The hook skips `hist` invocations, so there is no duplicate wrapper row.
+A run launched by `histdx` **is** recorded: after the child exits, histdx inserts an event with source `histdx` containing the assembled command, its exit code, duration and directory. It is redacted like any other command, appears in the timeline/sessions/review, and counts toward the family's success rate. The hook skips `histdx` invocations, so there is no duplicate wrapper row.
 
 ## Orphan labels
 

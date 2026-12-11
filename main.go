@@ -1,4 +1,4 @@
-// hist — a time machine for your shell history.
+// histdx — a time machine for your shell history.
 package main
 
 import (
@@ -12,20 +12,22 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"hist/internal/analyze"
-	"hist/internal/capture"
-	"hist/internal/runs"
-	"hist/internal/shellhook"
-	"hist/internal/sources"
-	"hist/internal/store"
-	"hist/internal/tui"
+	"histdx/internal/analyze"
+	"histdx/internal/capture"
+	"histdx/internal/runs"
+	"histdx/internal/shellhook"
+	"histdx/internal/sources"
+	"histdx/internal/store"
+	"histdx/internal/tui"
 )
 
-const version = "0.15.1"
+const version = "0.16.0"
 
 func main() {
 	args, noAnim := parseFlags(os.Args[1:])
-	dbPath := filepath.Join(store.DataDir(), "hist.db")
+	// Bring a pre-rename hist data directory across before opening the DB.
+	_, _ = store.MigrateLegacy()
+	dbPath := filepath.Join(store.DataDir(), "histdx.db")
 	db, err := store.Open(dbPath)
 	if err != nil {
 		fatal("cannot open %s: %v", dbPath, err)
@@ -68,7 +70,7 @@ func main() {
 	case "snapshot":
 		runSnapshot(db, args[1:])
 	case "version":
-		fmt.Println("hist", version)
+		fmt.Println("histdx", version)
 	case "help", "-h", "--help":
 		usage()
 	default:
@@ -88,7 +90,7 @@ func parseFlags(args []string) ([]string, bool) {
 		case "--no-color":
 			os.Setenv("NO_COLOR", "1")
 		case "--version":
-			fmt.Println("hist", version)
+			fmt.Println("histdx", version)
 			os.Exit(0)
 		case "-h", "--help":
 			if len(rest) == 0 {
@@ -104,32 +106,32 @@ func parseFlags(args []string) ([]string, bool) {
 }
 
 func usage() {
-	fmt.Print(`hist — a time machine for your shell history
+	fmt.Print(`histdx — a time machine for your shell history
 
 usage:
-  hist              open the timeline
-  hist init         install the zsh capture hook (exit code, cwd, duration)
-  hist import       import history from zsh, bash, fish, atuin or mcfly
-  hist import --file history.jsonl   merge a hist export
-  hist export [-o FILE]              write a JSONL export of events and labels
-  hist doctor       check how much history you are actually keeping
-  hist stats        print a plain-text summary
-  hist review       what you did today (--week for the week, --day YYYY-MM-DD)
-  hist label list   list named command families
-  hist label add "deploy prod" "docker compose up" "docker compose -f prod.yml up -d"
-  hist label rm "docker compose up"
-  hist run <label>  run a labeled command (--print, --yes, --set k=v, --cwd dir)
-  hist capture compact   ingest the spool and start a fresh one
-  hist dedupe [--dry-run]  remove flat copies of commands a richer source has
-  hist pick [--query TEXT]  interactive picker for shell widgets
-  hist bench [--events N]  measure a synthetic corpus (never touches your DB)
-  hist version
+  histdx              open the timeline
+  histdx init         install the zsh capture hook (exit code, cwd, duration)
+  histdx import       import history from zsh, bash, fish, atuin or mcfly
+  histdx import --file history.jsonl   merge a histdx export
+  histdx export [-o FILE]              write a JSONL export of events and labels
+  histdx doctor       check how much history you are actually keeping
+  histdx stats        print a plain-text summary
+  histdx review       what you did today (--week for the week, --day YYYY-MM-DD)
+  histdx label list   list named command families
+  histdx label add "deploy prod" "docker compose up" "docker compose -f prod.yml up -d"
+  histdx label rm "docker compose up"
+  histdx run <label>  run a labeled command (--print, --yes, --set k=v, --cwd dir)
+  histdx capture compact   ingest the spool and start a fresh one
+  histdx dedupe [--dry-run]  remove flat copies of commands a richer source has
+  histdx pick [--query TEXT]  interactive picker for shell widgets
+  histdx bench [--events N]  measure a synthetic corpus (never touches your DB)
+  histdx version
 
 init flags:
   --write           apply the hook to your shell config (backs it up first)
   --print           print the hook for dotfiles, change nothing
   --remove          remove the hook
-  --keys            also bind Up / Ctrl-R to hist pick (zsh)
+  --keys            also bind Up / Ctrl-R to histdx pick (zsh)
 
 flags:
   --no-anim         disable the reveal animation
@@ -158,7 +160,7 @@ func runTUI(db *store.DB, noAnim bool) {
 	if len(ix.Events) == 0 {
 		fmt.Println("No history found.")
 		fmt.Println()
-		fmt.Println("hist looked for ~/.zsh_history, ~/.bash_history, fish history, atuin and mcfly.")
+		fmt.Println("histdx looked for ~/.zsh_history, ~/.bash_history, fish history, atuin and mcfly.")
 		fmt.Println("If your shell keeps history somewhere else, set HISTFILE and try again.")
 		return
 	}
@@ -231,7 +233,7 @@ func skipFlatImports(db *store.DB) bool {
 func ingestCapture(db *store.DB) int {
 	n, err := capture.Ingest(db)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "hist: capture: %v\n", err)
+		fmt.Fprintf(os.Stderr, "histdx: capture: %v\n", err)
 	}
 	// The spool holds raw commands; keep it readable only by the user.
 	if p := capture.Path(); n > 0 {
@@ -242,7 +244,7 @@ func ingestCapture(db *store.DB) int {
 
 // refreshFlat re-imports flat history files when they changed since the last
 // import. Without this, a hunt through ~/.zsh_history would only see commands
-// from the previous `hist import`. Costs one stat per source when nothing moved.
+// from the previous `histdx import`. Costs one stat per source when nothing moved.
 func refreshFlat(db *store.DB) {
 	if skipFlatImports(db) {
 		return
@@ -279,7 +281,7 @@ func printImport(results []sources.Result, added int, firstRun bool, hookN int, 
 		fmt.Printf("  %-7s %-52s %6d new\n", "hook", dim(shortPath(capture.Path())), hookN)
 	}
 	if skippedFlat {
-		fmt.Println("  " + dim("flat history skipped — capture hook is active (use `hist import --flat` to merge)"))
+		fmt.Println("  " + dim("flat history skipped — capture hook is active (use `histdx import --flat` to merge)"))
 	}
 	if !found && added == 0 && !skippedFlat {
 		fmt.Println("  no readable history files found")
@@ -344,13 +346,13 @@ func runInit(db *store.DB, args []string) {
 
 	if remove {
 		if !sh.Supported {
-			fatal("hist does not manage a hook for %s", sh.Name)
+			fatal("histdx does not manage a hook for %s", sh.Name)
 		}
 		backup, err := shellhook.Uninstall(sh.RC)
 		if err != nil {
 			fatal("%v", err)
 		}
-		fmt.Printf("removed hist capture from %s\n", shortPath(sh.RC))
+		fmt.Printf("removed histdx capture from %s\n", shortPath(sh.RC))
 		if backup != "" {
 			fmt.Printf("backup: %s\n", shortPath(backup))
 		}
@@ -364,7 +366,7 @@ func runInit(db *store.DB, args []string) {
 	}
 	exe, err := os.Executable()
 	if err != nil || exe == "" {
-		exe = "hist"
+		exe = "histdx"
 	}
 	block := shellhook.ZshBlock(store.DefaultDataDir(), includeHistory, keys, exe)
 
@@ -373,7 +375,7 @@ func runInit(db *store.DB, args []string) {
 		return
 	}
 
-	fmt.Printf("%s %s\n\n", bold("hist init"), dim("v"+version))
+	fmt.Printf("%s %s\n\n", bold("histdx init"), dim("v"+version))
 	if !sh.Supported {
 		fmt.Printf("  %-12s %s\n", "shell", sh.Name)
 		if sh.RC != "" {
@@ -381,7 +383,7 @@ func runInit(db *store.DB, args []string) {
 		}
 		fmt.Println()
 		fmt.Println("  zsh is the only shell with a tested capture hook today.")
-		fmt.Println("  On bash or fish, use atuin — hist already imports its exit codes,")
+		fmt.Println("  On bash or fish, use atuin — histdx already imports its exit codes,")
 		fmt.Println("  working directories and durations.")
 		if sh.Name == "bash" {
 			fmt.Println()
@@ -417,18 +419,20 @@ func runInit(db *store.DB, args []string) {
 	fmt.Println(dim("  --- end ---"))
 	fmt.Println()
 	if shellhook.Installed(sh.RC) {
-		fmt.Println(warn("  replacing the existing hist block"))
+		fmt.Println(warn("  replacing the existing histdx block"))
+	} else if shellhook.LegacyInstalled(sh.RC) {
+		fmt.Println(warn("  replacing the old hist capture block"))
 	}
 	if keys {
-		fmt.Println("  keys:      Up / Ctrl-R will open `hist pick`")
+		fmt.Println("  keys:      Up / Ctrl-R will open `histdx pick`")
 		if n, _ := db.SourceCount("atuin"); n > 0 {
 			fmt.Println(warn("  note: atuin also binds Up / Ctrl-R; --keys will override it"))
 		}
 	}
 
 	if !write {
-		apply := "hist init --write"
-		printHint := "hist init --print"
+		apply := "histdx init --write"
+		printHint := "histdx init --print"
 		if keys {
 			apply += " --keys"
 			printHint += " --keys"
@@ -455,11 +459,11 @@ func runInit(db *store.DB, args []string) {
 		fmt.Printf("  %-10s %s\n", "backup", shortPath(backup))
 	}
 	fmt.Printf("  %-10s open a new terminal (or: source %s)\n", "next", shortPath(sh.RC))
-	fmt.Println("             run a command, then `hist` — it will have cwd, exit and duration")
+	fmt.Println("             run a command, then `histdx` — it will have cwd, exit and duration")
 	if keys {
 		fmt.Printf("  %-10s Up / Ctrl-R open the picker\n", "keys")
 	}
-	fmt.Printf("  %-10s hist init --remove\n", "undo")
+	fmt.Printf("  %-10s histdx init --remove\n", "undo")
 	if n, _ := db.SourceCount("atuin"); n > 0 {
 		fmt.Println()
 		fmt.Println(warn("  note: atuin is already recording. Running both duplicates history;"))
@@ -474,7 +478,7 @@ func runDoctor(db *store.DB) {
 	if err != nil {
 		fatal("%v", err)
 	}
-	fmt.Printf("%s %s\n\n", bold("hist doctor"), dim("v"+version))
+	fmt.Printf("%s %s\n\n", bold("histdx doctor"), dim("v"+version))
 
 	size := int64(0)
 	if fi, err := os.Stat(db.Path); err == nil {
@@ -490,7 +494,7 @@ func runDoctor(db *store.DB) {
 			ix.ActiveDays(), float64(len(ix.Events))/float64(max(1, ix.ActiveDays())))
 	}
 	srcs, _ := db.Sources()
-	for _, s := range []string{"zsh", "bash", "fish", "atuin", "mcfly", "hist"} {
+	for _, s := range []string{"zsh", "bash", "fish", "atuin", "mcfly", "histdx"} {
 		if n, ok := srcs[s]; ok {
 			fmt.Printf("  %-12s %s\n", "source", fmt.Sprintf("%s (%d)", s, n))
 		}
@@ -567,14 +571,14 @@ func runDoctor(db *store.DB) {
 	if hookOn {
 		fmt.Printf("  %-12s %s\n", "hook", good("on")+" · "+shortPath(sh.RC))
 		if shellhook.KeysInstalled(sh.RC) {
-			fmt.Printf("  %-12s %s\n", "keys", "on · Up / Ctrl-R open hist pick")
+			fmt.Printf("  %-12s %s\n", "keys", "on · Up / Ctrl-R open histdx pick")
 		} else {
-			fmt.Printf("  %-12s %s\n", "keys", dim("off — hist init --write --keys"))
+			fmt.Printf("  %-12s %s\n", "keys", dim("off — histdx init --write --keys"))
 		}
 	} else if srcs["atuin"] > 0 {
 		fmt.Printf("  %-12s %s\n", "hook", dim("off")+" · atuin is capturing")
 	} else {
-		fmt.Printf("  %-12s %s\n", "hook", warn("off")+" · run `hist init`")
+		fmt.Printf("  %-12s %s\n", "hook", warn("off")+" · run `histdx init`")
 	}
 	if hookOn || spoolSize > 0 || hookN > 0 || hasOld {
 		fmt.Printf("  %-12s %s (%s · rotates at %s)\n", "spool",
@@ -621,10 +625,10 @@ func runDoctor(db *store.DB) {
 		issues = append(issues, "bash history has no timestamps; add HISTTIMEFORMAT='%s' (existing lines cannot be placed on the timeline).")
 	}
 	if _, ok := srcs["atuin"]; !ok && hookN == 0 {
-		issues = append(issues, "no exit codes, cwd or durations — run `hist init` (or install atuin).")
+		issues = append(issues, "no exit codes, cwd or durations — run `histdx init` (or install atuin).")
 	}
 	if n, ok := srcs["atuin"]; ok && n > 0 && hookOn {
-		issues = append(issues, "capture hook and atuin are both recording — commands will duplicate; keep one (`hist init --remove` drops the hook).")
+		issues = append(issues, "capture hook and atuin are both recording — commands will duplicate; keep one (`histdx init --remove` drops the hook).")
 	}
 	if len(issues) > 0 {
 		fmt.Printf("\n%s\n", bold("findings"))
@@ -636,7 +640,7 @@ func runDoctor(db *store.DB) {
 	fmt.Printf("\n%s\n", bold("keep more history"))
 	if hookOn {
 		fmt.Println(dim("  capture is on: new commands are stored with cwd, exit code and duration."))
-		fmt.Println(dim("  your shell's own file is still capped by SAVEHIST; hist init raised it if needed."))
+		fmt.Println(dim("  your shell's own file is still capped by SAVEHIST; histdx init raised it if needed."))
 		return
 	}
 	switch z.shell {
@@ -730,7 +734,7 @@ func runReview(db *store.DB, args []string) {
 	fmt.Print(r.Text())
 	if r.Empty && len(ix.Sessions) > 0 {
 		last := ix.Sessions[len(ix.Sessions)-1].Start
-		fmt.Printf("\ntry: hist review --day %s\n", last.Format("2006-01-02"))
+		fmt.Printf("\ntry: histdx review --day %s\n", last.Format("2006-01-02"))
 	}
 }
 
@@ -772,7 +776,7 @@ func runDedupe(db *store.DB, args []string) {
 
 func runCapture(db *store.DB, args []string) {
 	if len(args) == 0 || args[0] != "compact" {
-		fatal("usage: hist capture compact")
+		fatal("usage: histdx capture compact")
 	}
 	n, err := capture.Compact(db)
 	if err != nil {
@@ -794,7 +798,7 @@ func runLabel(db *store.DB, args []string) {
 		}
 		if len(ls) == 0 {
 			fmt.Println("no labels yet — press l in the catalog, or:")
-			fmt.Println(`  hist label add "deploy prod" "docker compose up" "docker compose -f prod.yml up -d"`)
+			fmt.Println(`  histdx label add "deploy prod" "docker compose up" "docker compose -f prod.yml up -d"`)
 			return
 		}
 		for _, l := range ls {
@@ -817,7 +821,7 @@ func runLabel(db *store.DB, args []string) {
 	switch args[0] {
 	case "add", "set":
 		if len(args) < 4 {
-			fatal(`usage: hist label add "deploy prod" "docker compose up" "docker compose up -d" [--force]`)
+			fatal(`usage: histdx label add "deploy prod" "docker compose up" "docker compose up -d" [--force]`)
 		}
 		name, sig, tpl := args[1], args[2], args[3]
 		existing, err := db.Labels()
@@ -838,7 +842,7 @@ func runLabel(db *store.DB, args []string) {
 		fmt.Printf("saved %s → %s\n", bold(name), sig)
 	case "rm", "remove", "delete":
 		if len(args) < 2 {
-			fatal("usage: hist label rm <signature>")
+			fatal("usage: histdx label rm <signature>")
 		}
 		if err := db.DeleteLabel(args[1]); err != nil {
 			fatal("%v", err)
@@ -857,7 +861,7 @@ func runStats(db *store.DB) {
 		fatal("%v", err)
 	}
 	if len(ix.Events) == 0 {
-		fmt.Println("no history imported yet — run `hist import`")
+		fmt.Println("no history imported yet — run `histdx import`")
 		return
 	}
 	fmt.Printf("%s\n", bold(fmt.Sprintf("%s commands · %d active days · %s → %s",
@@ -997,7 +1001,7 @@ func runSnapshot(db *store.DB, args []string) {
 	}
 	opts := tui.Options{Index: ix, Doctor: doctorNotes(db, ix), NoAnim: true}
 	if demo {
-		opts.Title = "hist demo"
+		opts.Title = "histdx demo"
 		opts.Labels = demoLabels()
 	} else {
 		opts.Labels = loadLabels(db)
@@ -1064,7 +1068,7 @@ func doctorNotes(db *store.DB, ix *analyze.Index) []string {
 		if z.shell == "bash" {
 			name = "HISTFILESIZE"
 		}
-		out = append(out, fmt.Sprintf("%s=%d caps your history — see `hist doctor`", name, z.fileSize))
+		out = append(out, fmt.Sprintf("%s=%d caps your history — see `histdx doctor`", name, z.fileSize))
 	}
 	if !z.append && z.file != "" && z.shell != "fish" {
 		advice := "add INC_APPEND_HISTORY"
@@ -1078,6 +1082,9 @@ func doctorNotes(db *store.DB, ix *analyze.Index) []string {
 	}
 	sh := shellhook.Detect()
 	srcs, _ := db.Sources()
+	if sh.Supported && !shellhook.Installed(sh.RC) && shellhook.LegacyInstalled(sh.RC) {
+		out = append(out, "old hist hook in "+shortPath(sh.RC)+" — run `histdx init --write` to replace it")
+	}
 	if sh.Supported && shellhook.Installed(sh.RC) {
 		if n, _ := db.SourceCount("hook"); n > 0 {
 			out = append(out, fmt.Sprintf("capture on — %d commands with exit codes and cwd", n))
@@ -1085,7 +1092,7 @@ func doctorNotes(db *store.DB, ix *analyze.Index) []string {
 			out = append(out, "capture installed — open a new shell to start recording")
 		}
 	} else if _, ok := srcs["atuin"]; !ok {
-		out = append(out, "capture off — run `hist init` for exit codes and cwd")
+		out = append(out, "capture off — run `histdx init` for exit codes and cwd")
 	}
 	if ix.Redacted > 0 {
 		out = append(out, fmt.Sprintf("%d commands had secrets scrubbed at capture", ix.Redacted))
@@ -1255,7 +1262,7 @@ func max(a, b int) int {
 }
 
 func fatal(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "hist: "+format+"\n", args...)
+	fmt.Fprintf(os.Stderr, "histdx: "+format+"\n", args...)
 	os.Exit(1)
 }
 

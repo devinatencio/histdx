@@ -1,4 +1,4 @@
-BIN := hist
+BIN := histdx
 PKG := .
 
 .PHONY: build run demo test vet fmt install clean snapshot

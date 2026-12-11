@@ -1,15 +1,15 @@
-// Package runs records commands that hist itself executed.
+// Package runs records commands that histdx itself executed.
 package runs
 
 import (
 	"os"
 	"time"
 
-	"hist/internal/redact"
-	"hist/internal/store"
+	"histdx/internal/redact"
+	"histdx/internal/store"
 )
 
-// Record stores one command launched by hist. The command is redacted before
+// Record stores one command launched by histdx. The command is redacted before
 // insertion, exactly like shell-captured and imported commands.
 func Record(db *store.DB, cmd, cwd string, start time.Time, exit int) error {
 	if cmd == "" {
@@ -37,7 +37,7 @@ func Record(db *store.DB, cmd, cwd string, start time.Time, exit int) error {
 		Exit:       exit,
 		DurationMS: dur,
 		Host:       host,
-		Source:     "hist",
+		Source:     "histdx",
 		Redacted:   changed,
 	}})
 	return err

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"hist/internal/store"
+	"histdx/internal/store"
 )
 
 func TestRecord(t *testing.T) {
@@ -28,7 +28,7 @@ func TestRecord(t *testing.T) {
 		t.Fatalf("stored %d events", len(evs))
 	}
 	e := evs[0]
-	if e.Source != "hist" {
+	if e.Source != "histdx" {
 		t.Fatalf("source = %q", e.Source)
 	}
 	if e.CWD != "/tmp/app" || e.Exit != 0 {

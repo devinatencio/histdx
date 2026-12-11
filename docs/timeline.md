@@ -43,7 +43,7 @@ The right-hand (or lower) panel follows the selection:
 Sessions for the selected day, newest first:
 
 ```
-hist · day · Thu Dec 10, 2026 · 3 sessions · 2h 41m · 214 commands
+histdx · day · Thu Dec 10, 2026 · 3 sessions · 2h 41m · 214 commands
 ▌ 12:06–12:24  web        18m · 7 commands
     git · go · make
   10:51–11:13  portdx     22m · 7 commands · 1 failed
@@ -63,7 +63,7 @@ Every session, newest first, grouped under day headers:
 
 ```
 Thu Dec 10
-▌ 19:34–21:36  hist       2h 03m · 98 commands · 1 failed
+▌ 19:34–21:36  histdx       2h 03m · 98 commands · 1 failed
   16:49–16:49  —          0m · 1 command
 Wed Dec 9
   17:27–17:33  lsdx       6m · 13 commands

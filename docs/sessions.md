@@ -16,7 +16,7 @@ The gap is measured from the previous command's **end** (start + duration), capp
 
 The project is the nearest ancestor directory containing `.git`, starting from the recorded cwd. `.git` may be a directory or a file (worktrees). No repo, no problem: the project is the cwd itself. Display uses the basename (`~/Code/vespid` → `vespid`).
 
-Sessions dominated by commands without a directory (flat-file imports) get `—`. When a session mixes old flat events with new hook/Atuin events, the project is chosen from the events that **do** have a directory, so a recent session correctly shows `hist` instead of `—`.
+Sessions dominated by commands without a directory (flat-file imports) get `—`. When a session mixes old flat events with new hook/Atuin events, the project is chosen from the events that **do** have a directory, so a recent session correctly shows `histdx` instead of `—`.
 
 ## Retries
 
@@ -42,14 +42,14 @@ A family that only failed (never succeeded in that session) is not called a retr
 
 `s` from the timeline is the same sessions, across all days, newest first, grouped by day headers. It is the "what was I doing back then" view. `enter` opens a session, `v` reviews its day, `j`/`k` walk backwards.
 
-If 80% or fewer of sessions have a directory, the project column is hidden and a hint explains how to get it (`hist init`). Pre-hook sessions show `—` when the column is visible.
+If 80% or fewer of sessions have a directory, the project column is hidden and a hint explains how to get it (`histdx init`). Pre-hook sessions show `—` when the column is visible.
 
-## Review (`v`, or `hist review`)
+## Review (`v`, or `histdx review`)
 
 Day by default; `tab` toggles the week containing the selected day.
 
 ```
-hist · week of Dec 8
+histdx · week of Dec 8
 11h 42m across 19 sessions · 1,204 commands · 4 projects
 
 PROJECTS
@@ -80,10 +80,10 @@ busiest Wed Dec 9 · 22 commands
 ## CLI
 
 ```sh
-hist review                     # today
-hist review --day 2026-12-06
-hist review --week              # the week containing today
-hist review --week --day 2026-12-08
+histdx review                     # today
+histdx review --day 2026-12-06
+histdx review --week              # the week containing today
+histdx review --week --day 2026-12-08
 ```
 
 The text is identical to what `y` copies.

@@ -64,7 +64,7 @@ func Scrub(cmd string) (string, bool) {
 	return out, changed
 }
 
-// Count returns the number of rules that match, used by `hist doctor`.
+// Count returns the number of rules that match, used by `histdx doctor`.
 func Count(cmd string) int {
 	n := 0
 	for _, r := range rules {

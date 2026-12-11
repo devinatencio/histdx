@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"hist/internal/store"
+	"histdx/internal/store"
 )
 
 func TestEscapeRoundTrip(t *testing.T) {
@@ -52,8 +52,8 @@ func TestParseLine(t *testing.T) {
 func newTestDB(t *testing.T) (*store.DB, string) {
 	t.Helper()
 	dir := t.TempDir()
-	t.Setenv("HIST_DATA_DIR", dir)
-	db, err := store.Open(filepath.Join(dir, "hist.db"))
+	t.Setenv("HISTDX_DATA_DIR", dir)
+	db, err := store.Open(filepath.Join(dir, "histdx.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +197,7 @@ func TestIngestSetsSpoolPermissions(t *testing.T) {
 
 func TestRotationBoundsSpoolAndKeepsLateWrites(t *testing.T) {
 	db, dir := newTestDB(t)
-	t.Setenv("HIST_CAPTURE_MAX_BYTES", "300")
+	t.Setenv("HISTDX_CAPTURE_MAX_BYTES", "300")
 	now := time.Now().Unix()
 
 	var spool string

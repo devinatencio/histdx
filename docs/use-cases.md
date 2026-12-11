@@ -1,6 +1,6 @@
 # Use cases
 
-Eight things `hist` is actually for. The capture column says what the workflow needs to be at its best.
+Eight things `histdx` is actually for. The capture column says what the workflow needs to be at its best.
 
 ## 1. "What was that command?" — capture: any
 
@@ -41,13 +41,13 @@ You want to say what you actually did, without reconstructing it.
 2. `y` copies:
 
 ```
-hist · week of Dec 8
+histdx · week of Dec 8
 11h 42m across 19 sessions · 1,204 commands · 4 projects
 vespid  6h 08m ...
 failed 71 (6%) · retried `make build` 4× · longest focus 1h 46m
 ```
 
-3. Or from a script: `hist review --week`.
+3. Or from a script: `histdx review --week`.
 
 The numbers are derived (wall time, known exits, retries), not estimated.
 
@@ -68,15 +68,15 @@ Your history already contains the deploy, the dump, the rollout. Name them.
 2. `l` names the family and edits the template:
    `kubectl rollout restart deploy/{service} -n {namespace}`.
 3. `r` opens the slot picker with the services and namespaces you have actually used.
-4. `hist run "deploy api" --set service=api --set namespace=prod` in a script.
+4. `histdx run "deploy api" --set service=api --set namespace=prod` in a script.
 
-Runs are recorded as source `hist`, so runbook usage shows up in the timeline, sessions and weekly review, and counts toward the family's success rate.
+Runs are recorded as source `histdx`, so runbook usage shows up in the timeline, sessions and weekly review, and counts toward the family's success rate.
 
 This is the difference between an alias (a fixed string you must maintain) and a recipe (derived from what you actually run).
 
 ## 7. Understanding your own habits — capture: any
 
-- `hist stats`: top tools, hour-of-day histogram, busiest day.
+- `histdx stats`: top tools, hour-of-day histogram, busiest day.
 - `v` week review: project time, failure rate, retries, longest focus.
 - Timeline: which weeks were heavy, which days were empty.
 
@@ -84,9 +84,9 @@ No productivity score, no streak guilt — just the shape of the work.
 
 ## 8. Auditing what was captured — capture: any
 
-- `hist doctor` shows what sources contributed, how many commands were scrubbed, and whether context is being recorded.
+- `histdx doctor` shows what sources contributed, how many commands were scrubbed, and whether context is being recorded.
 - Search for a token you may have typed (`export`, `token`, `password`) and confirm the value is `[redacted]` in the detail pane.
-- `hist capture compact` discards raw spool text immediately.
+- `histdx capture compact` discards raw spool text immediately.
 
 Everything is local; there is nothing to audit on a server.
 

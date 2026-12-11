@@ -7,8 +7,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"hist/internal/store"
-	"hist/internal/tui"
+	"histdx/internal/store"
+	"histdx/internal/tui"
 )
 
 // runPick is the shell-facing selector: the UI renders on stderr and the chosen
@@ -26,7 +26,7 @@ func runPick(db *store.DB, args []string) {
 		case strings.HasPrefix(args[i], "--query="):
 			query = strings.TrimPrefix(args[i], "--query=")
 		case args[i] == "-h" || args[i] == "--help":
-			fmt.Println("usage: hist pick [--query TEXT]")
+			fmt.Println("usage: histdx pick [--query TEXT]")
 			return
 		default:
 			fatal("unknown flag %q", args[i])
@@ -40,7 +40,7 @@ func runPick(db *store.DB, args []string) {
 		fatal("%v", err)
 	}
 	if len(ix.Events) == 0 {
-		fmt.Fprintln(os.Stderr, "hist: no history yet — run `hist init` or install atuin")
+		fmt.Fprintln(os.Stderr, "histdx: no history yet — run `histdx init` or install atuin")
 		os.Exit(1)
 	}
 
@@ -49,7 +49,7 @@ func runPick(db *store.DB, args []string) {
 	// selected command is the only thing written to stdout.
 	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
 	if err != nil {
-		fatal("hist pick needs a terminal")
+		fatal("histdx pick needs a terminal")
 	}
 	defer tty.Close()
 

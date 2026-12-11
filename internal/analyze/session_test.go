@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"hist/internal/store"
+	"histdx/internal/store"
 )
 
 func mkEv(id int64, t time.Time, cmd, cwd string, exit int) store.Event {
@@ -163,7 +163,7 @@ func TestReviewDayAndWeek(t *testing.T) {
 	}
 
 	text := week.Text()
-	for _, want := range []string{"hist · week of Dec 7", "6 commands", "failed 1 (17%)", "make build"} {
+	for _, want := range []string{"histdx · week of Dec 7", "6 commands", "failed 1 (17%)", "make build"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("review text missing %q:\n%s", want, text)
 		}

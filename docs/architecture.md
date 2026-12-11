@@ -5,7 +5,7 @@
 ```
                  ┌─────────────┐
   shell hook ───▶│ capture.log │──┐
-  hist run  ────▶│  runs.Record │  │
+  histdx run  ────▶│  runs.Record │  │
   Atuin db  ────▶│  (importer) │  │
   zsh/bash/fish ─▶│  (importer) │  ▼
                  └─────────────┘ ┌──────────────┐   ┌──────────────┐
@@ -43,7 +43,7 @@ labels(
 meta(key PRIMARY KEY, value)
 ```
 
-- `source` is `zsh`, `bash`, `fish`, `atuin`, `mcfly`, `hook` or `hist` (a command hist launched). When Atuin is present it is canonical: importing it deletes flat and hook copies within two seconds.
+- `source` is `zsh`, `bash`, `fish`, `atuin`, `mcfly`, `hook` or `histdx` (a command histdx launched). When Atuin is present it is canonical: importing it deletes flat and hook copies within two seconds.
 - `exit = -1` means unknown; `duration_ms = -1` means unknown.
 - `dedupe` is a hash of source, timestamp, command, cwd, host.
 - `meta` holds the capture offset, rotated offset, flat fingerprint and Atuin row cursor.
@@ -84,11 +84,11 @@ Design rules:
 
 ## Export and import
 
-`hist export` streams a JSONL document: a versioned header, events, labels. Ids and cursors are omitted. `hist import --file` batches events through the same insert rule (so re-import is idempotent) and merges labels additively, with existing signatures/names winning. Commands are re-scrubbed on import.
+`histdx export` streams a JSONL document: a versioned header, events, labels. Ids and cursors are omitted. `histdx import --file` batches events through the same insert rule (so re-import is idempotent) and merges labels additively, with existing signatures/names winning. Commands are re-scrubbed on import.
 
 ## Performance
 
-Measured with `hist bench --events 500000` on an Apple M5 Pro (48GB), Go 1.27, macOS. The corpus is synthetic: 500,000 commands across seven calendar years, 4,906 sessions, 1,966 active days, 64 families.
+Measured with `histdx bench --events 500000` on an Apple M5 Pro (48GB), Go 1.27, macOS. The corpus is synthetic: 500,000 commands across seven calendar years, 4,906 sessions, 1,966 active days, 64 families.
 
 | Operation | Result |
 | --- | --- |
@@ -117,16 +117,16 @@ Smaller histories are faster than these numbers, not slower. At 3k events, cold 
 
 The spool rotates at 8 MB and keeps at most two generations, so raw-disk growth is bounded independently of database growth.
 
-`hist bench` uses a temporary database and never touches your data. `make bench` runs the default 500k corpus.
+`histdx bench` uses a temporary database and never touches your data. `make bench` runs the default 500k corpus.
 
 ## Design decisions
 
 - **Deterministic first.** No model in the search path, no network, no telemetry. A local LLM would only narrate a bounded session later; it would never decide what matches.
 - **Newest-first.** History is a timeline; relevance is a toggle.
 - **Honest absence.** Unknown exit codes are not successes; missing directories are `—`, not guesses; the review says "no directory context" instead of inventing projects.
-- **One recorder.** The hook and Atuin both work, but running both duplicates. hist imports rather than reimplements Atuin's sync.
+- **One recorder.** The hook and Atuin both work, but running both duplicates. histdx imports rather than reimplements Atuin's sync.
 - **No auto-run.** TUI and CLI both confirm before executing; non-interactive use requires `--yes`.
-- **Lens, not pipe.** Sync belongs to Atuin; hist owns the calendar, sessions, review, catalog and recall surface.
+- **Lens, not pipe.** Sync belongs to Atuin; histdx owns the calendar, sessions, review, catalog and recall surface.
 
 ## Tests
 
@@ -143,7 +143,7 @@ The spool rotates at 8 MB and keeps at most two generations, so raw-disk growth 
 ## Development
 
 ```sh
-make build        # ./hist
+make build        # ./histdx
 make test
 make demo
 make snapshot     # README art
@@ -153,7 +153,7 @@ go run . snapshot --demo --stream --w 120 --h 34
 To inspect the database:
 
 ```sh
-sqlite3 "$HOME/Library/Application Support/hist/hist.db" \
+sqlite3 "$HOME/Library/Application Support/histdx/histdx.db" \
   "select source, count(*) from events group by source;"
 ```
 

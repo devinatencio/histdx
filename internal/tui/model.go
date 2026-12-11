@@ -9,7 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"hist/internal/analyze"
+	"histdx/internal/analyze"
 )
 
 // Mode is the current screen.
@@ -62,9 +62,9 @@ type Options struct {
 	Store  LabelStore
 	Doctor []string
 	NoAnim bool
-	Title  string // wordmark, defaults to "hist"
+	Title  string // wordmark, defaults to "histdx"
 
-	// RecordRun persists a command hist executed, after it finishes.
+	// RecordRun persists a command histdx executed, after it finishes.
 	RecordRun func(cmd, cwd string, start time.Time, exit int) error
 }
 
@@ -184,7 +184,7 @@ func New(opts Options) *Model {
 	return m
 }
 
-// SetLabel overrides the wordmark, e.g. "hist demo".
+// SetLabel overrides the wordmark, e.g. "histdx demo".
 func (m *Model) SetLabel(s string) { m.label = s }
 
 // ShowDetail opens the detail screen for one event.

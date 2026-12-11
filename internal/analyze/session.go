@@ -438,7 +438,7 @@ func Plural(n int, word string) string {
 // Text renders the review as a plain block that pastes cleanly into chat.
 func (r *Review) Text() string {
 	var b strings.Builder
-	b.WriteString("hist · " + r.Label + "\n")
+	b.WriteString("histdx · " + r.Label + "\n")
 	if r.Empty {
 		b.WriteString("no sessions recorded\n")
 		return b.String()
@@ -450,7 +450,7 @@ func (r *Review) Text() string {
 	b.WriteString(line + "\n\n")
 
 	if r.NoContext {
-		b.WriteString("no directory context — run `hist init` to record cwd and exit codes\n")
+		b.WriteString("no directory context — run `histdx init` to record cwd and exit codes\n")
 	} else {
 		maxWall := time.Duration(1)
 		for _, p := range r.Projects {
