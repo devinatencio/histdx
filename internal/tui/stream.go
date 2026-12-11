@@ -123,9 +123,9 @@ func (m *Model) keyStream(k string) (tea.Model, tea.Cmd) {
 		m.moveStream(1)
 	case "k", "up":
 		m.moveStream(-1)
-	case "ctrl+d":
+	case "pgdown", "ctrl+d":
 		m.moveStream(m.streamHeight())
-	case "ctrl+u":
+	case "pgup", "ctrl+u":
 		m.moveStream(-m.streamHeight())
 	case "g":
 		m.streamFirst()
@@ -156,6 +156,10 @@ func (m *Model) viewStream() []string {
 	th := m.th
 	lines := []string{m.header("timeline", analyze.Plural(len(m.ix.Sessions), "session"))}
 	lines = append(lines, th.Faint.Render(strings.Repeat("─", min(m.w, 80))))
+	if m.ix.Approx > 0 {
+		notice := fmt.Sprintf("%d commands have estimated timestamps — add HISTTIMEFORMAT='%%s' for exact times", m.ix.Approx)
+		lines = append(lines, "  "+th.Warn.Render(clip(notice, m.w-2)))
+	}
 
 	showProject := m.ix.ProjectCoverage() > 0.8
 
@@ -208,6 +212,9 @@ func streamDate(t time.Time) string {
 
 func (m *Model) streamLine(s *analyze.Session, selected bool, showProject bool) string {
 	rng := s.Start.Format("15:04") + "–" + s.End.Format("15:04")
+	if s.Approx > 0 {
+		rng = "~" + rng
+	}
 	projW := 22
 	if m.w < 92 {
 		projW = 14

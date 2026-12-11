@@ -37,6 +37,7 @@ type Session struct {
 	Events     []*Event
 	Fails      int
 	Known      int // events with a real exit code
+	Approx     int // events with estimated timestamps
 	MeasuredMS int64
 	Tools      []Count
 	Retries    []Retry
@@ -52,7 +53,11 @@ func (s *Session) Span() time.Duration {
 
 // Title is the one-line label used in lists.
 func (s *Session) Title() string {
-	return s.Start.Format("15:04") + "–" + s.End.Format("15:04") + "  " + s.Project
+	prefix := ""
+	if s.Approx > 0 {
+		prefix = "~"
+	}
+	return prefix + s.Start.Format("15:04") + "–" + s.End.Format("15:04") + "  " + s.Project
 }
 
 // ProjectLabel turns a project root into a short display name.
@@ -130,6 +135,9 @@ func (ix *Index) buildSessions() {
 			}
 		}
 		cur.Events = append(cur.Events, e)
+		if e.Approx {
+			cur.Approx++
+		}
 		if e.DurationMS > 0 {
 			cur.MeasuredMS += e.DurationMS
 		}

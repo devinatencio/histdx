@@ -422,6 +422,10 @@ func (m *Model) keySearch(k string, msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.moveCursor(-1)
 	case "down", "ctrl+j":
 		m.moveCursor(1)
+	case "pgup":
+		m.moveCursor(-m.listHeight())
+	case "pgdown":
+		m.moveCursor(m.listHeight())
 	case "ctrl+n":
 		m.moveCursor(1)
 	case "ctrl+p":
@@ -465,6 +469,10 @@ func (m *Model) keyDay(k string) (tea.Model, tea.Cmd) {
 		m.moveDay(-1)
 	case "down", "j":
 		m.moveDay(1)
+	case "pgup":
+		m.moveDay(-m.dayHeight())
+	case "pgdown":
+		m.moveDay(m.dayHeight())
 	case "g":
 		m.dayIdx, m.dayScroll = 0, 0
 	case "G":
@@ -598,6 +606,13 @@ func (m *Model) keyDetail(k string) (tea.Model, tea.Cmd) {
 		}
 	case "down", "j":
 		m.detailScroll++
+	case "pgup":
+		m.detailScroll -= 10
+		if m.detailScroll < 0 {
+			m.detailScroll = 0
+		}
+	case "pgdown":
+		m.detailScroll += 10
 	case "n":
 		m.stepDetail(1)
 	case "p":

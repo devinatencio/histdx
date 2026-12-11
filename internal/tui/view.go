@@ -126,6 +126,10 @@ func (m *Model) viewTimeline() []string {
 		notice := fmt.Sprintf("open guide: %s (%s) — press b to review", m.draft.Name, elapsed)
 		lines = append(lines, m.th.Warn.Render(clip(notice, m.w)))
 	}
+	if m.ix.Approx > 0 {
+		notice := fmt.Sprintf("%d commands have estimated timestamps — add HISTTIMEFORMAT='%%s' for exact times", m.ix.Approx)
+		lines = append(lines, m.th.Warn.Render(clip(notice, m.w)))
+	}
 	lines = append(lines, "")
 
 	heat := m.heatmapBlock()
@@ -669,6 +673,14 @@ func (m *Model) viewDay() []string {
 		analyze.HumanWall(wall),
 		analyze.Plural(cmds, "command"))}
 	lines = append(lines, m.th.Faint.Render(strings.Repeat("─", min(m.w, 80))))
+	approx := 0
+	for _, s := range sessions {
+		approx += s.Approx
+	}
+	if approx > 0 {
+		notice := fmt.Sprintf("timestamps for %d commands are estimated — add HISTTIMEFORMAT='%%s' for exact times", approx)
+		lines = append(lines, "  "+m.th.Warn.Render(clip(notice, m.w-2)))
+	}
 
 	showProject := m.ix.ProjectCoverage() > 0.8
 
@@ -712,6 +724,9 @@ func (m *Model) viewDay() []string {
 // sessionLine is the one-line summary of a session in the day list.
 func (m *Model) sessionLine(s *analyze.Session, selected bool, width int, showProject bool) string {
 	rng := s.Start.Format("15:04") + "–" + s.End.Format("15:04")
+	if s.Approx > 0 {
+		rng = "~" + rng
+	}
 	projW := 24
 	if width < 90 {
 		projW = 14
@@ -1037,6 +1052,7 @@ func (m *Model) viewHelp() []string {
 		{"space / o", "draft: keep or drop / optional step"},
 		{"e / n / i", "draft: step note / name / guide note"},
 		{"s / d", "draft: save / discard"},
+		{"pgup/pgdn", "page through lists"},
 		{"y", "copy day / command"},
 		{"n p", "next / previous command (detail)"},
 		{"r", "run a command (asks first)"},

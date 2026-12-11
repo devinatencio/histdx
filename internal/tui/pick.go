@@ -66,6 +66,27 @@ func (m *PickModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.idx < len(m.hits)-1 {
 				m.idx++
 			}
+		case "pgup":
+			step := m.h - 5
+			if step < 1 {
+				step = 1
+			}
+			m.idx -= step
+			if m.idx < 0 {
+				m.idx = 0
+			}
+		case "pgdown":
+			step := m.h - 5
+			if step < 1 {
+				step = 1
+			}
+			m.idx += step
+			if m.idx >= len(m.hits) {
+				m.idx = len(m.hits) - 1
+			}
+			if m.idx < 0 {
+				m.idx = 0
+			}
 		case "backspace", "ctrl+h":
 			m.query = trimLastRune(m.query)
 			m.refresh()

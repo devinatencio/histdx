@@ -54,6 +54,7 @@ type Index struct {
 	CmdN     map[string]int
 	Fails    int
 	Redacted int
+	Approx   int
 	HasCWD   bool
 	pos      map[int64]int
 	levels   [5]int
@@ -110,6 +111,9 @@ func Build(raw []store.Event) *Index {
 		}
 		if e.Redacted {
 			ix.Redacted++
+		}
+		if e.Approx {
+			ix.Approx++
 		}
 		if e.CWD != "" {
 			ix.HasCWD = true

@@ -1,6 +1,6 @@
 # Keyboard reference
 
-`q` quits from the timeline and catalog; `esc` goes back everywhere else. `ctrl+c` always quits. `?` opens help on most screens.
+`q` quits from the timeline and catalog; `esc` goes back everywhere else. `ctrl+c` always quits. `?` opens help on most screens. `pgup` / `pgdn` page through every scrolling list.
 
 ## Timeline (default)
 

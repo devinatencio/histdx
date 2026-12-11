@@ -50,7 +50,7 @@ A compact selector for shell widgets. The UI is drawn on `/dev/tty`; the chosen 
 cmd=$(histdx pick --query "$BUFFER") || return
 ```
 
-Typing filters (newest-first, identical commands collapsed), `↑`/`↓` move, `enter` selects, `esc` cancels, `ctrl+u` clears. `--query` seeds the search with the current shell buffer. histdx's own invocations are hidden, so selecting cannot accidentally launch the TUI.
+Typing filters (newest-first, identical commands collapsed), `↑`/`↓` move, `pgup`/`pgdn` page, `enter` selects, `esc` cancels, `ctrl+u` clears. `--query` seeds the search with the current shell buffer. histdx's own invocations are hidden, so selecting cannot accidentally launch the TUI.
 
 ### `histdx import [--flat] [--file FILE]`
 

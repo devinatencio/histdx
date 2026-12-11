@@ -113,6 +113,10 @@ func (m *Model) keyGuides(k string) (tea.Model, tea.Cmd) {
 		m.moveGuideList(-1)
 	case "down", "j":
 		m.moveGuideList(1)
+	case "pgup":
+		m.moveGuideList(-m.guideListHeight())
+	case "pgdown":
+		m.moveGuideList(m.guideListHeight())
 	case "g":
 		m.guideListIdx, m.guideListScroll = 0, 0
 	case "G":
@@ -147,10 +151,10 @@ func (m *Model) keyGuide(k string) (tea.Model, tea.Cmd) {
 		m.moveGuide(-1)
 	case "down", "j":
 		m.moveGuide(1)
-	case "ctrl+u":
-		m.moveGuide(-10)
-	case "ctrl+d":
-		m.moveGuide(10)
+	case "pgup", "ctrl+u":
+		m.moveGuide(-m.guideHeight())
+	case "pgdown", "ctrl+d":
+		m.moveGuide(m.guideHeight())
 	case "g":
 		m.guideIdx, m.guideScroll = 0, 0
 	case "G":

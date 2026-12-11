@@ -320,10 +320,10 @@ func (m *Model) keyCatalog(k string, msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.moveCat(1)
 	case "k", "up":
 		m.moveCat(-1)
-	case "ctrl+d":
-		m.moveCat(8)
-	case "ctrl+u":
-		m.moveCat(-8)
+	case "pgdown", "ctrl+d":
+		m.moveCat(m.catListHeight())
+	case "pgup", "ctrl+u":
+		m.moveCat(-m.catListHeight())
 	case "g":
 		m.catIdx = 0
 		m.clampCat()
@@ -378,6 +378,10 @@ func (m *Model) keyFamily(k string) (tea.Model, tea.Cmd) {
 		m.moveCursor(1)
 	case "k", "up":
 		m.moveCursor(-1)
+	case "pgdown":
+		m.moveCursor(m.listHeight())
+	case "pgup":
+		m.moveCursor(-m.listHeight())
 	case "g":
 		m.listIdx = 0
 		m.clampScroll()

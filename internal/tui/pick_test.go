@@ -109,3 +109,16 @@ func TestPickHidesHistCommands(t *testing.T) {
 		t.Fatalf("query histdx returned %d hits, want 0", len(m.hits))
 	}
 }
+
+func TestPickPageKeys(t *testing.T) {
+	m := NewPick(pickIndex(), "")
+	m.h = 32
+	pickPress(m, "pgdown")
+	if m.idx != len(m.hits)-1 {
+		t.Fatalf("pgdown = %d, want last %d", m.idx, len(m.hits)-1)
+	}
+	pickPress(m, "pgup")
+	if m.idx != 0 {
+		t.Fatalf("pgup = %d, want 0", m.idx)
+	}
+}

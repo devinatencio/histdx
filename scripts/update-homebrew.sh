@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Update the Homebrew tap formula after a GitHub release has been published.
 #
-#   ./scripts/update-homebrew.sh 0.19.0
-#   TAP_DIR=/path/to/homebrew-tap ./scripts/update-homebrew.sh 0.19.0
+#   ./scripts/update-homebrew.sh 0.19.1
+#   TAP_DIR=/path/to/homebrew-tap ./scripts/update-homebrew.sh 0.19.1
 #
 # It downloads the source tarball attached to the release, computes its
 # sha256, and rewrites Formula/histdx.rb. Commit and push the tap afterwards.
@@ -10,7 +10,7 @@ set -euo pipefail
 
 VERSION=${1:-}
 if [[ -z "$VERSION" ]]; then
-  echo "usage: $0 <version>   (for example: $0 0.19.0)" >&2
+  echo "usage: $0 <version>   (for example: $0 0.19.1)" >&2
   exit 1
 fi
 VERSION=${VERSION#v}

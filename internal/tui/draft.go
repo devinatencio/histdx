@@ -94,10 +94,10 @@ func (m *Model) keyDraft(k string) (tea.Model, tea.Cmd) {
 		m.moveDraft(-1)
 	case "down", "j":
 		m.moveDraft(1)
-	case "ctrl+u":
-		m.moveDraft(-10)
-	case "ctrl+d":
-		m.moveDraft(10)
+	case "pgup", "ctrl+u":
+		m.moveDraft(-m.draftHeight())
+	case "pgdown", "ctrl+d":
+		m.moveDraft(m.draftHeight())
 	case "g":
 		m.draftIdx, m.draftScroll = 0, 0
 	case "G":
