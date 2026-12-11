@@ -116,8 +116,10 @@ __hist_precmd
 # Leading space means "do not record this one".
 __hist_preexec ' secret command'
 __hist_precmd
-# hist itself is not history.
+# hist itself is not history, however it is invoked.
 __hist_preexec 'hist import'
+__hist_precmd
+__hist_preexec './hist run demo'
 __hist_precmd
 `
 	if out, err := exec.Command(zsh, "-f", "-c", script).CombinedOutput(); err != nil {

@@ -80,8 +80,9 @@ typeset -g _hist_armed=0 _hist_t0=0 _hist_ts=0 _hist_cmd=""
 __hist_preexec() {
   # Respect the shell's own "leading space hides this command" convention.
   [[ "$1" == ' '* ]] && return 0
-  # Do not record hist inspecting its own history.
-  [[ "$1" == "hist" || "$1" == "hist "* ]] && return 0
+  # Do not record hist inspecting its own history, however it was invoked.
+  local __hist_first=${1%% *}
+  [[ ${__hist_first:t} == hist ]] && return 0
   _hist_armed=1
   _hist_t0=$EPOCHREALTIME
   _hist_ts=$EPOCHSECONDS
