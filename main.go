@@ -21,7 +21,7 @@ import (
 	"hist/internal/tui"
 )
 
-const version = "0.13.0"
+const version = "0.13.1"
 
 func main() {
 	args, noAnim := parseFlags(os.Args[1:])
@@ -424,8 +424,14 @@ func runInit(db *store.DB, args []string) {
 	}
 
 	if !write {
-		fmt.Println("  apply:     hist init --write")
-		fmt.Println("  dotfiles:  hist init --print")
+		apply := "hist init --write"
+		printHint := "hist init --print"
+		if keys {
+			apply += " --keys"
+			printHint += " --keys"
+		}
+		fmt.Printf("  apply:     %s\n", apply)
+		fmt.Printf("  dotfiles:  %s\n", printHint)
 		return
 	}
 
@@ -557,6 +563,11 @@ func runDoctor(db *store.DB) {
 	fmt.Printf("\n%s\n", bold("capture"))
 	if hookOn {
 		fmt.Printf("  %-12s %s\n", "hook", good("on")+" · "+shortPath(sh.RC))
+		if shellhook.KeysInstalled(sh.RC) {
+			fmt.Printf("  %-12s %s\n", "keys", "on · Up / Ctrl-R open hist pick")
+		} else {
+			fmt.Printf("  %-12s %s\n", "keys", dim("off — hist init --write --keys"))
+		}
 	} else {
 		fmt.Printf("  %-12s %s\n", "hook", warn("off")+" · run `hist init`")
 	}

@@ -75,7 +75,7 @@ Only new commands gain timestamps; existing lines cannot be placed on a timeline
 
 ## Up arrow doesn't open the picker
 
-- It is opt-in: install with `hist init --write --keys`, then open a new shell.
+- It is opt-in: install with `hist init --write --keys`, then open a new shell. `hist init --keys` alone only previews; `hist doctor` shows `keys off` until the `--write` run.
 - The block embeds the binary's absolute path. If you moved `hist`, re-run `hist init --write --keys`, or set `HIST_BIN=/path/to/hist`.
 - It binds Up and Ctrl-R. Atuin or fzf may bind the same keys; keep one.
 - On bash there is no hook installer. Bind Ctrl-R manually:

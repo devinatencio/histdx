@@ -226,3 +226,27 @@ func TestZshBlockWithoutKeys(t *testing.T) {
 		t.Fatal("keys installed without --keys")
 	}
 }
+
+func TestKeysInstalled(t *testing.T) {
+	dir := t.TempDir()
+	rc := filepath.Join(dir, ".zshrc")
+	if err := os.WriteFile(rc, []byte("export FOO=1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if KeysInstalled(rc) {
+		t.Fatal("keys reported before install")
+	}
+	if _, err := Install(rc, ZshBlock(dir, false, true, "/opt/hist")); err != nil {
+		t.Fatal(err)
+	}
+	if !KeysInstalled(rc) {
+		t.Fatal("keys not detected after install")
+	}
+	// Replacing with a keyless block removes the bindings.
+	if _, err := Install(rc, ZshBlock(dir, false, false, "/opt/hist")); err != nil {
+		t.Fatal(err)
+	}
+	if KeysInstalled(rc) {
+		t.Fatal("keys survived a keyless reinstall")
+	}
+}

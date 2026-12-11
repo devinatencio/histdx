@@ -50,6 +50,15 @@ func Detect() Shell {
 	return Shell{Name: name, RC: ""}
 }
 
+// KeysInstalled reports whether the rc file's hist block binds the picker.
+func KeysInstalled(rc string) bool {
+	if rc == "" {
+		return false
+	}
+	b, err := os.ReadFile(rc)
+	return err == nil && strings.Contains(string(b), "__hist_pick")
+}
+
 // Installed reports whether the zsh rc file contains a hist capture block.
 func Installed(rc string) bool {
 	if rc == "" {
