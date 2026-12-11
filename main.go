@@ -21,7 +21,7 @@ import (
 	"hist/internal/tui"
 )
 
-const version = "0.13.1"
+const version = "0.13.2"
 
 func main() {
 	args, noAnim := parseFlags(os.Args[1:])

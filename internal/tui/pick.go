@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -90,7 +91,23 @@ func (m *PickModel) refresh() {
 		return
 	}
 	hits := m.ix.Search(m.query, 300)
-	m.hits, _ = collapseHits(hits)
+	// Never offer hist's own invocations: selecting one would launch the TUI
+	// instead of running the command the user was looking for.
+	filtered := hits[:0]
+	for _, h := range hits {
+		if !isHistCommand(h.Ev.Cmd) {
+			filtered = append(filtered, h)
+		}
+	}
+	m.hits, _ = collapseHits(filtered)
+}
+
+func isHistCommand(cmd string) bool {
+	fields := strings.Fields(cmd)
+	if len(fields) == 0 {
+		return false
+	}
+	return filepath.Base(fields[0]) == "hist"
 }
 
 // recentUnique returns the newest distinct commands, preserving order.
@@ -99,6 +116,9 @@ func recentUnique(ix *analyze.Index, limit int) []analyze.Hit {
 	out := make([]analyze.Hit, 0, limit)
 	for i := len(ix.Events) - 1; i >= 0 && len(out) < limit; i-- {
 		e := ix.Events[i]
+		if isHistCommand(e.Cmd) {
+			continue
+		}
 		key := analyze.CmdKey(e.Cmd)
 		if seen[key] {
 			continue

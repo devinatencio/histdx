@@ -47,7 +47,7 @@ A compact selector for shell widgets. The UI is drawn on `/dev/tty`; the chosen 
 cmd=$(hist pick --query "$BUFFER") || return
 ```
 
-Typing filters (newest-first, identical commands collapsed), `↑`/`↓` move, `enter` selects, `esc` cancels, `ctrl+u` clears. `--query` seeds the search with the current shell buffer.
+Typing filters (newest-first, identical commands collapsed), `↑`/`↓` move, `enter` selects, `esc` cancels, `ctrl+u` clears. `--query` seeds the search with the current shell buffer. hist's own invocations are hidden, so selecting cannot accidentally launch the TUI.
 
 ### `hist import [--flat] [--file FILE]`
 
