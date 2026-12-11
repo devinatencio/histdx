@@ -215,3 +215,29 @@ func TestProjectUsesTimeAndMixedLabel(t *testing.T) {
 		t.Fatalf("mixed label = %q", s.Project)
 	}
 }
+
+func TestSessionProjectGapUsesPreviousDirectory(t *testing.T) {
+	base := time.Date(2026, 12, 8, 9, 0, 0, 0, time.Local)
+	at := func(m int) time.Time { return base.Add(time.Duration(m) * time.Minute) }
+
+	// Quick hop A -> B, then a longer pause in B. The session should not split
+	// just because it started in A.
+	ix := Build([]store.Event{
+		mkEv(1, at(0), "ls", "/tmp/a", 0),
+		mkEv(2, at(2), "ls", "/tmp/b", 0),
+		mkEv(3, at(10), "make", "/tmp/b", 0),
+	})
+	if len(ix.Sessions) != 1 {
+		t.Fatalf("sessions = %d, want 1", len(ix.Sessions))
+	}
+
+	// Going back to A after a real pause in B is a project change.
+	ix = Build([]store.Event{
+		mkEv(1, at(0), "ls", "/tmp/a", 0),
+		mkEv(2, at(2), "ls", "/tmp/b", 0),
+		mkEv(3, at(10), "make", "/tmp/a", 0),
+	})
+	if len(ix.Sessions) != 2 {
+		t.Fatalf("sessions = %d, want 2", len(ix.Sessions))
+	}
+}

@@ -18,9 +18,9 @@ Linux from the release page (use `arm64` on ARM):
 
 ```sh
 # Debian / Ubuntu
-sudo dpkg -i histdx_0.20.8-1_amd64.deb
+sudo dpkg -i histdx_0.20.9-1_amd64.deb
 # Fedora / RHEL / AlmaLinux
-sudo rpm -i histdx-0.20.8-1.x86_64.rpm
+sudo rpm -i histdx-0.20.9-1.x86_64.rpm
 ```
 
 From source:
@@ -102,7 +102,7 @@ Open a new shell. `histdx` imports Atuin's database incrementally on every launc
 
 ### Option C: flat files only
 
-Do nothing. `histdx` re-imports a flat file when its size or mtime changes, so the timeline stays current. You will not get directories or exit codes, and the review will say **no directory context** rather than invent them.
+Do nothing. `histdx` re-imports a flat file when its size or mtime changes, so the timeline stays current. Bash only writes the file at the end of a shell session by default; add `PROMPT_COMMAND="history -a${PROMPT_COMMAND:+; $PROMPT_COMMAND}"` if you want new commands visible before then. You will not get directories or exit codes, and the review will say **no directory context** rather than invent them.
 
 ## Keep importing in the background
 

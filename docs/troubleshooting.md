@@ -10,7 +10,7 @@ Flat history also silently truncates at `SAVEHIST` (zsh) or `HISTFILESIZE` (bash
 
 `—` means the working directory was never recorded. Flat history files store commands and timestamps only. The project column is hidden entirely unless more than 80% of sessions have a directory, because a column of `—` is noise.
 
-Fix: install the capture hook (`histdx init --write`) or use Atuin. New commands gain cwd, exit code and duration; historical ones cannot.
+Fix: use Atuin, or install the zsh capture hook with `histdx init --write` if you use zsh. New commands gain cwd, exit code and duration; historical ones cannot.
 
 ## Duplicates
 

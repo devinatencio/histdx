@@ -6,11 +6,22 @@ A session is a stretch of work in one project. It is the unit behind the day vie
 
 Three rules, applied in order to the event stream:
 
-1. A gap of more than **20 minutes** starts a new session.
-2. A **project change** starts a new session only if the gap is also more than **5 minutes** — quick directory hops are usually the same task.
+1. A gap of **more than 20 minutes** starts a new session, regardless of directory.
+2. A gap of **more than 5 minutes** starts a new session if the project changed from the **previous command**.
 3. Otherwise the command joins the current session.
 
-The gap is measured from the previous command's **end** (start + duration), capped at 10 minutes so a forgotten `tail -f` cannot swallow the afternoon.
+The thresholds are strict: exactly 5 minutes and exactly 20 minutes do not split.
+
+| Gap since previous command ended | Same project | Different project |
+| --- | --- | --- |
+| 2 minutes | same | same |
+| 6 minutes | same | **new session** |
+| 15 minutes | same | **new session** |
+| 21 minutes | **new session** | **new session** |
+
+The gap is measured from the previous command's **end** (start + duration), capped at 10 minutes so a forgotten `tail -f` cannot swallow the afternoon. Commands imported with estimated timestamps are spaced one second apart, so a flat-history batch normally forms one session.
+
+On a machine without a git repository, every distinct cwd is its own project: moving from `/var/log` to `/etc/nginx` is a project change. Inside a repo, all subdirectories map to the repo root, so only leaving the repo — or a gap over 20 minutes — splits the session.
 
 ## Projects
 
@@ -44,7 +55,7 @@ A family that only failed (never succeeded in that session) is not called a retr
 
 `s` from the timeline is the same sessions, across all days, newest first, grouped by day headers. It is the "what was I doing back then" view. `enter` opens a session, `v` reviews its day, `j`/`k` walk backwards.
 
-If 80% or fewer of sessions have a directory, the project column is hidden and a hint explains how to get it (`histdx init`). Pre-hook sessions show `—` when the column is visible.
+If 80% or fewer of sessions have a directory, the project column is hidden and a hint explains how to get it (Atuin, or the zsh hook). Pre-hook sessions show `—` when the column is visible.
 
 ## Review (`v`, or `histdx review`)
 

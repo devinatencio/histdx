@@ -857,7 +857,7 @@ func (m *Model) viewReview() []string {
 		lines = append(lines, "")
 		if r.NoContext {
 			lines = append(lines, "  "+th.Warn.Render("no directory context")+
-				th.Dim.Render(" — run `histdx init` to record cwd and exit codes"))
+				th.Dim.Render(" — Atuin records cwd and exit codes (histdx init is zsh-only)"))
 		} else {
 			lines = append(lines, "  "+th.Faint.Render("PROJECTS"))
 			maxWall := time.Duration(1)

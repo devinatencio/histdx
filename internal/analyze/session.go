@@ -118,6 +118,7 @@ func (ix *Index) buildSessions() {
 	var out []*Session
 	var cur *Session
 	var prev *Event
+	var prevProj string
 
 	for _, e := range ix.Events {
 		proj := ix.projects.project(e.CWD)
@@ -129,7 +130,11 @@ func (ix *Index) buildSessions() {
 			if gap < 0 {
 				gap = 0
 			}
-			if gap > SessionGap || (gap > SessionSwitch && proj != cur.ProjectKey) {
+			// Compare with the previous command's project, not the project the
+			// session started in: after a quick hop, staying in the new
+			// directory should not split merely because the session began
+			// somewhere else.
+			if gap > SessionGap || (gap > SessionSwitch && proj != prevProj) {
 				cur = ix.newSession(e, proj)
 				out = append(out, cur)
 			}
@@ -142,6 +147,7 @@ func (ix *Index) buildSessions() {
 			cur.MeasuredMS += e.DurationMS
 		}
 		prev = e
+		prevProj = proj
 	}
 
 	for _, s := range out {
