@@ -35,6 +35,40 @@ func validTS(ts int64) bool {
 	return ts >= minTS && ts <= time.Now().Add(24*time.Hour).Unix()
 }
 
+// FingerprintKey stores the last state of the flat history sources.
+const FingerprintKey = "flat_fingerprint"
+
+// Fingerprint identifies the state of the flat files hist imports. It is
+// cheap: a stat per source. Used to re-import only when something changed.
+func Fingerprint() string {
+	var parts []string
+	add := func(p string) {
+		if p == "" {
+			return
+		}
+		fi, err := os.Stat(p)
+		if err != nil {
+			return
+		}
+		parts = append(parts, fmt.Sprintf("%s:%d:%d", p, fi.Size(), fi.ModTime().UnixNano()))
+	}
+	add(histPath("HISTFILE", ".zsh_history"))
+	add(histPath("BASH_HISTORY", ".bash_history"))
+	add(fishPath())
+	add(firstExisting(atuinPaths()))
+	add(firstExisting(mcflyPaths()))
+	return strings.Join(parts, "|")
+}
+
+func firstExisting(paths []string) string {
+	for _, p := range paths {
+		if _, err := os.Stat(p); err == nil {
+			return p
+		}
+	}
+	return ""
+}
+
 // Options controls an import run.
 type Options struct {
 	// SkipFlat ignores zsh/bash/fish files because a richer source (atuin or
@@ -45,6 +79,9 @@ type Options struct {
 // ImportAll reads every source it can find, dedupes across sources and stores
 // the events. Rich sources (atuin, the capture hook) win over flat files.
 func ImportAll(db *store.DB, opts Options) ([]Result, int, error) {
+	// Snapshot the sources before reading: a change during the read must cause
+	// another import next time, never a silently skipped tail.
+	fingerprint := Fingerprint()
 	var results []Result
 	var all []store.Event
 
@@ -103,6 +140,7 @@ func ImportAll(db *store.DB, opts Options) ([]Result, int, error) {
 	if err != nil {
 		return results, 0, err
 	}
+	_ = db.SetMeta(FingerprintKey, fingerprint)
 	return results, added, nil
 }
 

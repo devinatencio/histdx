@@ -46,6 +46,8 @@ func main() {
 		runInit(db, args[1:])
 	case "label", "labels":
 		runLabel(db, args[1:])
+	case "capture":
+		runCapture(db, args[1:])
 	case "demo":
 		runDemo(noAnim)
 	case "stats":
@@ -94,6 +96,7 @@ usage:
   hist label list   list named command families
   hist label add "deploy prod" "docker compose up" "docker compose -f prod.yml up -d"
   hist label rm "docker compose up"
+  hist capture compact   ingest the spool and start a fresh one
   hist version
 
 init flags:
@@ -118,6 +121,7 @@ func runTUI(db *store.DB, noAnim bool) {
 			fatal("import failed: %v", err)
 		}
 	} else {
+		refreshFlat(db)
 		ingestCapture(db)
 	}
 	ix, err := loadIndex(db)
@@ -203,6 +207,23 @@ func ingestCapture(db *store.DB) int {
 		_ = os.Chmod(p, 0o600)
 	}
 	return n
+}
+
+// refreshFlat re-imports flat history files when they changed since the last
+// import. Without this, a hunt through ~/.zsh_history would only see commands
+// from the previous `hist import`. Costs one stat per source when nothing moved.
+func refreshFlat(db *store.DB) {
+	if skipFlatImports(db) {
+		return
+	}
+	fp := sources.Fingerprint()
+	if fp == "" {
+		return
+	}
+	if last, _ := db.Meta(sources.FingerprintKey); last == fp {
+		return
+	}
+	_, _, _ = sources.ImportAll(db, sources.Options{})
 }
 
 func printImport(results []sources.Result, added int, firstRun bool, hookN int, skippedFlat bool) {
@@ -370,6 +391,7 @@ func runInit(db *store.DB, args []string) {
 }
 
 func runDoctor(db *store.DB) {
+	refreshFlat(db)
 	ingestCapture(db)
 	ix, err := loadIndex(db)
 	if err != nil {
@@ -436,6 +458,9 @@ func runDoctor(db *store.DB) {
 		spoolSize = fi.Size()
 	}
 	hookN, _ := db.SourceCount("hook")
+	oldPath := capture.OldPath()
+	_, oldErr := os.Stat(oldPath)
+	hasOld := oldErr == nil
 	var lastHook time.Time
 	for _, e := range ix.Events {
 		if e.Source == "hook" && e.Time().After(lastHook) {
@@ -448,8 +473,14 @@ func runDoctor(db *store.DB) {
 	} else {
 		fmt.Printf("  %-12s %s\n", "hook", warn("off")+" · run `hist init`")
 	}
-	if hookOn || spoolSize > 0 {
-		fmt.Printf("  %-12s %s (%s)\n", "spool", shortPath(spoolPath), humanBytes(spoolSize))
+	if hookOn || spoolSize > 0 || hookN > 0 || hasOld {
+		fmt.Printf("  %-12s %s (%s · rotates at %s)\n", "spool",
+			shortPath(spoolPath), humanBytes(spoolSize), humanBytes(capture.Limit()))
+		if hasOld {
+			fi, _ := os.Stat(oldPath)
+			fmt.Printf("  %-12s %s (%s, drained on next run)\n", "rotated",
+				shortPath(oldPath), humanBytes(fi.Size()))
+		}
 	}
 	if hookN > 0 {
 		fmt.Printf("  %-12s %d commands · last %s\n", "recorded", hookN, ago(lastHook))
@@ -497,6 +528,22 @@ func runDoctor(db *store.DB) {
 	fmt.Println(dim("  this only affects the future — commands already dropped cannot be recovered."))
 }
 
+func runCapture(db *store.DB, args []string) {
+	if len(args) == 0 || args[0] != "compact" {
+		fatal("usage: hist capture compact")
+	}
+	n, err := capture.Compact(db)
+	if err != nil {
+		fatal("%v", err)
+	}
+	var size int64
+	if fi, err := os.Stat(capture.Path()); err == nil {
+		size = fi.Size()
+	}
+	fmt.Printf("compacted · %d events ingested · active spool %s · rotates at %s\n",
+		n, humanBytes(size), humanBytes(capture.Limit()))
+}
+
 func runLabel(db *store.DB, args []string) {
 	if len(args) == 0 || args[0] == "list" {
 		ls, err := db.Labels()
@@ -536,6 +583,7 @@ func runLabel(db *store.DB, args []string) {
 }
 
 func runStats(db *store.DB) {
+	refreshFlat(db)
 	ingestCapture(db)
 	ix, err := loadIndex(db)
 	if err != nil {
@@ -587,6 +635,7 @@ func runStats(db *store.DB) {
 // runSnapshot renders one frame to stdout at a fixed size. Useful for README
 // art and for checking layout without a live terminal.
 func runSnapshot(db *store.DB, args []string) {
+	refreshFlat(db)
 	ingestCapture(db)
 	w, h := 120, 34
 	q := ""

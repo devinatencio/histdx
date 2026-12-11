@@ -194,3 +194,87 @@ func TestIngestSetsSpoolPermissions(t *testing.T) {
 		t.Fatalf("spool mode = %o, want 600", perm)
 	}
 }
+
+func TestRotationBoundsSpoolAndKeepsLateWrites(t *testing.T) {
+	db, dir := newTestDB(t)
+	t.Setenv("HIST_CAPTURE_MAX_BYTES", "300")
+	now := time.Now().Unix()
+
+	var spool string
+	for i := 0; i < 8; i++ {
+		spool += Format(Record{TS: now + int64(i), Exit: 0, CWD: "/tmp/app", Cmd: "echo a fairly long command here"}) + "\n"
+	}
+	appendSpool(t, dir, spool)
+	if fi, _ := os.Stat(filepath.Join(dir, FileName)); fi.Size() < 300 {
+		t.Fatalf("spool only %d bytes, test cannot trip rotation", fi.Size())
+	}
+
+	n, err := Ingest(db)
+	if err != nil || n != 8 {
+		t.Fatalf("ingest n=%d err=%v", n, err)
+	}
+	if fi, _ := os.Stat(filepath.Join(dir, FileName)); fi.Size() != 0 {
+		t.Fatalf("active spool not reset: %d bytes", fi.Size())
+	}
+	old := filepath.Join(dir, FileName+".1")
+	if _, err := os.Stat(old); err != nil {
+		t.Fatalf("rotated generation missing: %v", err)
+	}
+
+	// A shell that had the old inode open writes after the rename.
+	f, err := os.OpenFile(old, os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString(Format(Record{TS: now + 100, Cmd: "late command"}) + "\n"); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+
+	appendSpool(t, dir, Format(Record{TS: now + 101, Cmd: "fresh command"})+"\n")
+	n, err = Ingest(db)
+	if err != nil || n != 2 {
+		t.Fatalf("second ingest n=%d err=%v", n, err)
+	}
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Fatal("rotated generation was not cleaned up")
+	}
+	evs, _ := db.Load()
+	if len(evs) != 10 {
+		t.Fatalf("stored %d events, want 10", len(evs))
+	}
+	found := false
+	for _, e := range evs {
+		if e.Cmd == "late command" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("late write lost during rotation")
+	}
+}
+
+func TestCompactRotatesSmallSpool(t *testing.T) {
+	db, dir := newTestDB(t)
+	appendSpool(t, dir, Format(Record{TS: time.Now().Unix(), Cmd: "ls"})+"\n")
+	if _, err := Compact(db); err != nil {
+		t.Fatal(err)
+	}
+	if fi, _ := os.Stat(filepath.Join(dir, FileName)); fi.Size() != 0 {
+		t.Fatalf("active spool = %d bytes, want 0", fi.Size())
+	}
+	if _, err := os.Stat(filepath.Join(dir, FileName+".1")); err != nil {
+		t.Fatal("compact did not rotate")
+	}
+	// The next ingest drains the generation and cleans it up.
+	if _, err := Ingest(db); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, FileName+".1")); !os.IsNotExist(err) {
+		t.Fatal("drained generation not removed")
+	}
+	evs, _ := db.Load()
+	if len(evs) != 1 {
+		t.Fatalf("stored %d events, want 1", len(evs))
+	}
+}

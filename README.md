@@ -86,8 +86,9 @@ The hook appends one line per command to `capture.log` using only shell builtins
 
 - **Leading space still means "don't record this"**, matching every shell's convention.
 - **`hist` itself is not recorded**, so the tool does not pollute its own data.
-- **Ingest is offset-based.** `hist` reads only new bytes since last time (the cursor lives in SQLite), so startup does not depend on spool size. The spool is append-only and never truncated, so a command the shell is still writing can never be lost.
+- **Ingest is offset-based.** `hist` reads only new bytes since last time (the cursor lives in SQLite), so startup does not depend on spool size. The spool rotates at 8 MB (`HIST_CAPTURE_MAX_BYTES`), but only after every byte is safely in the database; the previous generation is kept until the next launch, so a write that was in flight during the rename cannot be lost.
 - **The spool is `0600`** and redacted on the way into the database.
+- **Retention is bounded.** At roughly 150–250 bytes per command, 8 MB is tens of thousands of commands — months for most people — and raw text older than the last rotation is gone. The database is the long-term store.
 - **Your shell's history is still yours.** `SAVEHIST` is raised only if it was below 200000, and the preview shows the change.
 
 zsh is supported today. On bash or fish, use atuin — `hist` already imports its exit codes, cwd and durations, and `hist doctor` tells you what is missing. Running both atuin and the hook will duplicate history.
@@ -160,6 +161,8 @@ hist label rm "docker compose up"
 
 If atuin is installed, `hist` imports from it and skips the flat files — richer data wins. When the capture hook is recording, flat files are skipped too (they would duplicate every command); `hist import --flat` forces a merge.
 
+Without the hook, `hist` checks the flat files on every launch and re-imports only when their size or mtime changed, so it does not go stale between runs. With the hook, it reads only the new spool bytes and leaves the flat file alone.
+
 **The honest limitation:** a flat history file contains commands and timestamps, nothing else. Semantic recall ("the time I fixed nginx") needs cwd and exit codes, which is exactly why `hist doctor` tells you to install atuin or add the capture hook. No tool can invent context that was never recorded.
 
 ## Commands
@@ -172,6 +175,7 @@ If atuin is installed, `hist` imports from it and skips the flat files — riche
 | `hist doctor` | data quality report + capture status |
 | `hist stats` | top tools, hours, busiest day |
 | `hist label list` / `add` / `rm` | manage named command families |
+| `hist capture compact` | ingest the spool and start a fresh one now |
 | `hist demo` | tour with a synthetic year |
 | `hist snapshot --w 120 --h 34 [--demo] [--q text] [--open text]` | render one frame to stdout |
 
@@ -192,7 +196,7 @@ If atuin is installed, `hist` imports from it and skips the flat files — riche
 - One SQLite file, `0600`, in `~/Library/Application Support/hist` (macOS) or `~/.local/share/hist`.
 - No telemetry, no network calls, no accounts.
 - Redaction happens before insertion, so secrets never reach disk, not even transiently.
-- The capture spool is `0600` and stores commands in the same raw form as your shell's history file; it is never uploaded anywhere.
+- The capture spool is `0600`, stores commands in the same raw form as your shell's history file, and is discarded on rotation; it is never uploaded anywhere.
 - `hist doctor` reports how many commands were scrubbed.
 
 ## Roadmap

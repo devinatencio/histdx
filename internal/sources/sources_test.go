@@ -79,3 +79,55 @@ func TestNormTS(t *testing.T) {
 		}
 	}
 }
+
+func TestFingerprintTracksChanges(t *testing.T) {
+	dir := t.TempDir()
+	hist := filepath.Join(dir, "zsh_history")
+	t.Setenv("HOME", dir)
+	t.Setenv("HISTFILE", hist)
+	t.Setenv("BASH_HISTORY", "")
+	t.Setenv("ATUIN_DB", "")
+	t.Setenv("MCFLY_HISTORY_DB", "")
+	if err := os.WriteFile(hist, []byte(": 1795304618:0;ls\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fp1 := Fingerprint()
+	if fp1 == "" {
+		t.Fatal("empty fingerprint with a history file present")
+	}
+	if err := os.WriteFile(hist, []byte(": 1795304618:0;ls\n: 1795304700:0;pwd\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if fp2 := Fingerprint(); fp2 == fp1 {
+		t.Fatal("fingerprint did not change when the file did")
+	}
+}
+
+func TestImportAllStoresFingerprint(t *testing.T) {
+	dir := t.TempDir()
+	hist := filepath.Join(dir, "zsh_history")
+	t.Setenv("HOME", dir)
+	t.Setenv("HISTFILE", hist)
+	t.Setenv("BASH_HISTORY", "")
+	t.Setenv("ATUIN_DB", "")
+	t.Setenv("MCFLY_HISTORY_DB", "")
+	if err := os.WriteFile(hist, []byte(": 1795304618:0;git status\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	db, err := store.Open(filepath.Join(dir, "hist.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	_, added, err := ImportAll(db, Options{})
+	if err != nil || added != 1 {
+		t.Fatalf("added=%d err=%v", added, err)
+	}
+	if got, _ := db.Meta(FingerprintKey); got != Fingerprint() {
+		t.Fatalf("fingerprint = %q, want %q", got, Fingerprint())
+	}
+	if _, added, err = ImportAll(db, Options{}); err != nil || added != 0 {
+		t.Fatalf("second import added=%d err=%v", added, err)
+	}
+}

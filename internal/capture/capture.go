@@ -158,25 +158,78 @@ func (r Record) Event(host string) (store.Event, bool) {
 	}, true
 }
 
-// Ingest reads everything appended since the last run and stores it. It never
-// truncates the spool; the cursor is a byte offset in the database. A last
-// line without a newline is left for the next run, because the shell may still
-// be writing it.
-func Ingest(db *store.DB) (int, error) {
-	path := Path()
-	fi, err := os.Stat(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return 0, nil
+// OldOffsetKey is the cursor inside the rotated spool.
+const OldOffsetKey = "capture_old_offset"
+
+// oldSuffix names the previous generation kept after rotation. It exists only
+// to catch a write that was in flight during the rename.
+const oldSuffix = ".1"
+
+// OldPath returns the rotated spool path.
+func OldPath() string { return Path() + oldSuffix }
+
+// maxSpool is the rotation threshold. Override with HIST_CAPTURE_MAX_BYTES.
+func maxSpool() int64 {
+	if v := os.Getenv("HIST_CAPTURE_MAX_BYTES"); v != "" {
+		if n, err := strconv.ParseInt(v, 10, 64); err == nil && n > 0 {
+			return n
 		}
-		return 0, err
 	}
-	size := fi.Size()
+	return 8 << 20
+}
+
+// Limit returns the rotation threshold in bytes.
+func Limit() int64 { return maxSpool() }
+
+// Ingest reads everything appended since the last run and stores it. It never
+// truncates unread data: the spool is consumed by byte offset, and rotation
+// happens only after every byte is safely in SQLite. A last line without a
+// newline is left for the next run, because the shell may still be writing it.
+func Ingest(db *store.DB) (int, error) { return ingest(db, false) }
+
+// Compact ingests the spool and rotates it regardless of size. Useful to drop
+// raw command text once it is safely stored.
+func Compact(db *store.DB) (int, error) { return ingest(db, true) }
+
+func ingest(db *store.DB, force bool) (int, error) {
+	total := 0
+
+	// Drain the previous generation first: any late write that landed in the
+	// renamed inode is still picked up.
+	n, err := drainOld(db)
+	total += n
+	if err != nil {
+		return total, err
+	}
+
+	n, off, size, err := readCurrent(db)
+	total += n
+	if err != nil {
+		return total, err
+	}
+
+	// Rotate only when fully consumed, so nothing unread is ever discarded.
+	if off > 0 && off == size && (force || size >= maxSpool()) {
+		if err := rotate(db, size); err != nil {
+			return total, err
+		}
+	}
+	return total, nil
+}
+
+func readCurrent(db *store.DB) (inserted int, off, size int64, err error) {
+	path := Path()
+	fi, statErr := os.Stat(path)
+	if statErr != nil {
+		if os.IsNotExist(statErr) {
+			return 0, 0, 0, nil
+		}
+		return 0, 0, 0, statErr
+	}
+	size = fi.Size()
 	if fi.Mode().Perm() != 0o600 {
 		_ = os.Chmod(path, 0o600)
 	}
-
-	var off int64
 	if v, err := db.Meta(OffsetKey); err == nil && v != "" {
 		off, _ = strconv.ParseInt(v, 10, 64)
 	}
@@ -184,21 +237,20 @@ func Ingest(db *store.DB) (int, error) {
 		// The spool was truncated or replaced; start over.
 		off = 0
 		if err := db.SetMeta(OffsetKey, "0"); err != nil {
-			return 0, err
+			return 0, 0, size, err
 		}
 	}
 	if off >= size {
-		return 0, nil
+		return 0, off, size, nil
 	}
 
 	f, err := os.Open(path)
 	if err != nil {
-		return 0, err
+		return 0, off, size, err
 	}
 	defer f.Close()
 
 	host, _ := os.Hostname()
-	total := 0
 	read := int64(0)
 	for off < size && read < maxReadPerCall {
 		want := size - off
@@ -211,7 +263,7 @@ func Ingest(db *store.DB) (int, error) {
 			break
 		}
 		if readErr != nil && readErr != io.EOF {
-			return total, readErr
+			return inserted, off, size, readErr
 		}
 		read += int64(n)
 		buf = buf[:n]
@@ -225,16 +277,86 @@ func Ingest(db *store.DB) (int, error) {
 		if len(evs) > 0 {
 			added, err := db.IngestHook(evs)
 			if err != nil {
-				return total, err
+				return inserted, off, size, err
 			}
-			total += added
+			inserted += added
 		}
 		off += int64(end + 1)
 		if err := db.SetMeta(OffsetKey, strconv.FormatInt(off, 10)); err != nil {
-			return total, err
+			return inserted, off, size, err
 		}
 	}
-	return total, nil
+	return inserted, off, size, nil
+}
+
+// drainOld consumes the rotated generation from the point where rotation
+// happened, then deletes it. Re-ingesting is idempotent, so a crash here only
+// costs a repeated pass.
+func drainOld(db *store.DB) (int, error) {
+	path := OldPath()
+	fi, err := os.Stat(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return 0, nil
+		}
+		return 0, err
+	}
+	size := fi.Size()
+	var off int64
+	if v, err := db.Meta(OldOffsetKey); err == nil && v != "" {
+		off, _ = strconv.ParseInt(v, 10, 64)
+	}
+	if off > size {
+		off = 0
+	}
+	inserted := 0
+	if off < size {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return 0, err
+		}
+		data = data[off:]
+		if end := bytes.LastIndexByte(data, '\n'); end >= 0 {
+			host, _ := os.Hostname()
+			evs := parseChunk(data[:end+1], host)
+			if len(evs) > 0 {
+				added, err := db.IngestHook(evs)
+				if err != nil {
+					return 0, err
+				}
+				inserted = added
+			}
+		}
+	}
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		return inserted, err
+	}
+	if err := db.SetMeta(OldOffsetKey, ""); err != nil {
+		return inserted, err
+	}
+	return inserted, nil
+}
+
+// rotate renames the current spool and starts a fresh one. The old size is
+// recorded so the next run reads only bytes written after the rename.
+func rotate(db *store.DB, size int64) error {
+	if _, err := os.Stat(OldPath()); err == nil {
+		return nil // previous generation still pending; try next time
+	}
+	if err := db.SetMeta(OldOffsetKey, strconv.FormatInt(size, 10)); err != nil {
+		return err
+	}
+	if err := os.Rename(Path(), OldPath()); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(Path(), os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return db.SetMeta(OffsetKey, "0")
 }
 
 func parseChunk(chunk []byte, host string) []store.Event {
