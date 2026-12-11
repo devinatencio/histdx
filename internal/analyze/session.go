@@ -148,8 +148,7 @@ func (ix *Index) buildSessions() {
 		last := s.Events[len(s.Events)-1]
 		s.End = endOf(last)
 		s.Day = s.Start.Format("2006-01-02")
-		s.ProjectKey = dominantProject(s.Events, ix.projects)
-		s.Project = ProjectLabel(s.ProjectKey)
+		s.ProjectKey, s.Project = projectSummary(s.Events, ix.projects)
 		for _, e := range s.Events {
 			if e.Exit >= 0 {
 				s.Known++
@@ -201,26 +200,75 @@ func endOf(e *Event) time.Time {
 	return t
 }
 
-func dominantProject(evs []*Event, p *projector) string {
-	n := map[string]int{}
+// projectScore is the weighted work in one project during a session.
+type projectScore struct {
+	key   string
+	count int
+	ms    int64
+	first int
+}
+
+// projectSummary picks the session's project by measured time, with a
+// one-second-per-command floor so instant commands still count. If no project
+// has a clear majority, the display label becomes "mixed · top +N" while the
+// project key stays the largest one for grouping.
+func projectSummary(evs []*Event, p *projector) (string, string) {
+	scores := map[string]*projectScore{}
 	order := make([]string, 0, 4)
+	anyDuration := false
 	for _, e := range evs {
 		k := p.project(e.CWD)
 		if k == "" {
-			continue // flat-file events have no directory; don't let them win
+			continue
 		}
-		if _, ok := n[k]; !ok {
+		ps := scores[k]
+		if ps == nil {
+			ps = &projectScore{key: k, first: len(order)}
+			scores[k] = ps
 			order = append(order, k)
 		}
-		n[k]++
-	}
-	best, bestN := "", -1
-	for _, k := range order {
-		if n[k] > bestN {
-			best, bestN = k, n[k]
+		ps.count++
+		if e.DurationMS >= 0 {
+			anyDuration = true
+			if e.DurationMS > 0 {
+				ps.ms += e.DurationMS
+			}
 		}
 	}
-	return best
+	if len(order) == 0 {
+		return "", ProjectLabel("")
+	}
+	weight := func(ps *projectScore) int64 {
+		if anyDuration {
+			return ps.ms + int64(ps.count)*1000
+		}
+		return int64(ps.count) * 1000
+	}
+	sort.Slice(order, func(i, j int) bool {
+		a, b := scores[order[i]], scores[order[j]]
+		if wa, wb := weight(a), weight(b); wa != wb {
+			return wa > wb
+		}
+		if a.count != b.count {
+			return a.count > b.count
+		}
+		return a.first < b.first
+	})
+	top := scores[order[0]]
+	total := int64(0)
+	for _, k := range order {
+		total += weight(scores[k])
+	}
+	if len(order) == 1 || total == 0 || weight(top)*100 >= total*60 {
+		return top.key, ProjectLabel(top.key)
+	}
+	label := "mixed · " + ProjectLabel(top.key)
+	if len(order) == 2 {
+		label += " + " + ProjectLabel(scores[order[1]].key)
+	} else {
+		label += fmt.Sprintf(" +%d", len(order)-1)
+	}
+	return top.key, label
 }
 
 func sessionRetries(evs []*Event) []Retry {

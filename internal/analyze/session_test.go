@@ -185,3 +185,33 @@ func TestSessionsOnIncludesOverlap(t *testing.T) {
 		t.Fatalf("sessions on previous day = %d, want 1", got)
 	}
 }
+
+func TestProjectUsesTimeAndMixedLabel(t *testing.T) {
+	base := time.Now().Add(-time.Hour)
+	slow := mkEv(1, base, "make", "/tmp/slow", 0)
+	slow.DurationMS = 60000
+	quick := mkEv(2, base.Add(time.Minute), "ls", "/tmp/quick", 0)
+	quick.DurationMS = 100
+	ix := Build([]store.Event{slow, quick})
+	s := ix.Sessions[0]
+	if s.ProjectKey != "/tmp/slow" || s.Project != "slow" {
+		t.Fatalf("time-weighted project = %q / %q, want slow", s.ProjectKey, s.Project)
+	}
+
+	// Neither project has 60% of the weighted work: show a mixed label while
+	// keeping the largest key for grouping.
+	a := mkEv(1, base, "make", "/tmp/a", 0)
+	a.DurationMS = 10000
+	b1 := mkEv(2, base.Add(time.Minute), "ls", "/tmp/b", 0)
+	b1.DurationMS = 5000
+	b2 := mkEv(3, base.Add(2*time.Minute), "pwd", "/tmp/b", 0)
+	b2.DurationMS = 5000
+	ix = Build([]store.Event{a, b1, b2})
+	s = ix.Sessions[0]
+	if s.ProjectKey != "/tmp/b" {
+		t.Fatalf("mixed key = %q, want /tmp/b", s.ProjectKey)
+	}
+	if s.Project != "mixed · b + a" {
+		t.Fatalf("mixed label = %q", s.Project)
+	}
+}

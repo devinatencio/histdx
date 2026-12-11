@@ -16,6 +16,8 @@ The gap is measured from the previous command's **end** (start + duration), capp
 
 The project is the nearest ancestor directory containing `.git`, starting from the recorded cwd. `.git` may be a directory or a file (worktrees). No repo, no problem: the project is the cwd itself. Display uses the basename (`~/Code/vespid` → `vespid`).
 
+Within a session with several projects, the winner is weighted by **measured command time**, with a one-second floor per command so instant commands still count. A project must have at least **60%** of that weight to name the session. Otherwise the label is `mixed · top +N` while the largest project remains the grouping key for reviews.
+
 Sessions dominated by commands without a directory (flat-file imports) get `—`. When a session mixes old flat events with new hook/Atuin events, the project is chosen from the events that **do** have a directory, so a recent session correctly shows `histdx` instead of `—`.
 
 ## Retries
@@ -32,9 +34,9 @@ A family that only failed (never succeeded in that session) is not called a retr
 
 `enter` on the timeline opens the day's sessions, newest first. Each card shows:
 
-- time range and project
+- time range and project in a labeled table (`TIME`, `PROJECT`, `SPAN`, `CMDS`, `FAILED`)
 - wall duration, command count, failures
-- top tools and the strongest retry
+- top tools and the strongest retry, indented under the project
 
 `enter` opens the session's commands (newest first, `o` to reverse), `v` reviews the day, `esc` returns.
 
@@ -62,7 +64,7 @@ busiest Wed Dec 9 · 22 commands
 ```
 
 - **Wall time** is the sum of session spans.
-- **Projects** are sorted by wall time; time is attributed to the session's dominant project.
+- **Projects** are sorted by wall time; time is attributed to the session's weighted project. `mixed · …` sessions are grouped under their largest project.
 - **Failures** count only commands with a known exit code. If some commands have no exit code, the line says `of known`.
 - **Retries** are aggregated across sessions and capped at three.
 - **Longest focus** is the longest single session.
