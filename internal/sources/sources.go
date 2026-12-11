@@ -86,24 +86,41 @@ func ImportAll(db *store.DB, opts Options) ([]Result, int, error) {
 	var all []store.Event
 
 	atuin := atuinPaths()
+	cursor := int64(0)
+	if v, err := db.Meta(AtuinCursorKey); err == nil && v != "" {
+		cursor, _ = strconv.ParseInt(v, 10, 64)
+	}
 	var atuinEvents []store.Event
+	var atuinMax int64
+	foundAtuin := false
 	for _, p := range atuin {
-		ev, n, err := parseAtuin(p)
-		r := Result{Name: "atuin", Path: p, Read: n, Kept: len(ev), Err: err}
-		if err == nil && len(ev) > 0 {
-			atuinEvents = append(atuinEvents, ev...)
-			results = append(results, r)
-			break
+		ev, n, maxID, err := parseAtuin(p, cursor)
+		if err != nil {
+			if !os.IsNotExist(err) {
+				results = append(results, Result{Name: "atuin", Path: p, Err: err})
+			}
+			continue
 		}
-		if err != nil && !os.IsNotExist(err) {
-			results = append(results, r)
+		foundAtuin = true
+		if maxID < cursor {
+			// The local atuin database was replaced or reset; re-read it.
+			ev, n, maxID, err = parseAtuin(p, 0)
+			if err != nil {
+				results = append(results, Result{Name: "atuin", Path: p, Err: err})
+				continue
+			}
+			cursor = 0
 		}
+		atuinEvents = ev
+		atuinMax = maxID
+		results = append(results, Result{Name: "atuin", Path: p, Read: n, Kept: len(ev)})
+		break
 	}
 	all = append(all, atuinEvents...)
 
 	// Flat files. Skipped per-shell when atuin already covers that shell,
 	// otherwise we would double-import the same commands with different clocks.
-	skipFiles := len(atuinEvents) > 0 || opts.SkipFlat
+	skipFiles := foundAtuin || opts.SkipFlat
 	if p := histPath("HISTFILE", ".zsh_history"); p != "" && !skipFiles {
 		ev, n, err := parseZsh(p)
 		results = append(results, Result{Name: "zsh", Path: p, Read: n, Kept: len(ev), Err: err})
@@ -141,6 +158,9 @@ func ImportAll(db *store.DB, opts Options) ([]Result, int, error) {
 		return results, 0, err
 	}
 	_ = db.SetMeta(FingerprintKey, fingerprint)
+	if foundAtuin && atuinMax > cursor {
+		_ = db.SetMeta(AtuinCursorKey, strconv.FormatInt(atuinMax, 10))
+	}
 	return results, added, nil
 }
 
@@ -396,15 +416,18 @@ func tableColumns(db *sql.DB, table string) map[string]bool {
 	return cols
 }
 
-func parseAtuin(path string) ([]store.Event, int, error) {
+// AtuinCursorKey is the last atuin row id imported.
+const AtuinCursorKey = "atuin_cursor"
+
+func parseAtuin(path string, sinceID int64) ([]store.Event, int, int64, error) {
 	db, err := openRO(path)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
 	defer db.Close()
 	cols := tableColumns(db, "history")
 	if len(cols) == 0 {
-		return nil, 0, fmt.Errorf("no history table")
+		return nil, 0, 0, fmt.Errorf("no history table")
 	}
 	get := func(names ...string) string {
 		for _, n := range names {
@@ -414,22 +437,42 @@ func parseAtuin(path string) ([]store.Event, int, error) {
 		}
 		return "NULL"
 	}
-	q := fmt.Sprintf(`SELECT %s, %s, %s, %s, %s, %s FROM history`,
-		get("timestamp"), get("duration"), get("exit"), get("command"), get("cwd"), get("hostname"))
-	rows, err := db.Query(q)
+	hasID := cols["id"]
+	if !hasID {
+		sinceID = 0
+	}
+	var maxID int64
+	if hasID {
+		_ = db.QueryRow(`SELECT COALESCE(MAX(id), 0) FROM history`).Scan(&maxID)
+	}
+
+	idExpr := "NULL"
+	if hasID {
+		idExpr = "id"
+	}
+	q := fmt.Sprintf(`SELECT %s, %s, %s, %s, %s, %s, %s FROM history`,
+		idExpr, get("timestamp"), get("duration"), get("exit"), get("command"), get("cwd"), get("hostname"))
+	var args []any
+	if hasID && sinceID > 0 {
+		q += " WHERE id > ?"
+		args = append(args, sinceID)
+	}
+	q += " ORDER BY id"
+	rows, err := db.Query(q, args...)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, maxID, err
 	}
 	defer rows.Close()
 	var out []store.Event
 	read := 0
 	for rows.Next() {
+		var id sql.NullInt64
 		var ts, dur int64
 		var exit int
 		var cmd string
 		var cwd, host sql.NullString
-		if err := rows.Scan(&ts, &dur, &exit, &cmd, &cwd, &host); err != nil {
-			return out, read, err
+		if err := rows.Scan(&id, &ts, &dur, &exit, &cmd, &cwd, &host); err != nil {
+			return out, read, maxID, err
 		}
 		read++
 		out = append(out, store.Event{
@@ -442,7 +485,7 @@ func parseAtuin(path string) ([]store.Event, int, error) {
 			Host:       host.String,
 		})
 	}
-	return out, read, rows.Err()
+	return out, read, maxID, rows.Err()
 }
 
 func parseMcFly(path string) ([]store.Event, int, error) {

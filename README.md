@@ -134,6 +134,8 @@ The hook appends one line per command to `capture.log` using only shell builtins
 
 zsh is supported today. On bash or fish, use atuin — `hist` already imports its exit codes, cwd and durations, and `hist doctor` tells you what is missing. Running both atuin and the hook will duplicate history.
 
+**Using Atuin instead?** That is a supported path, and the better one for multi-machine users: install Atuin, run `hist init --remove`, and `hist` imports from Atuin's database on every launch — incrementally, by row id, so it stays fast as the history grows. Pick exactly one recorder; running both duplicates every command, and `hist doctor` will say so.
+
 `hist doctor` reports the result:
 
 ```

@@ -1,10 +1,13 @@
 package sources
 
 import (
+	"database/sql"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"hist/internal/store"
 )
@@ -129,5 +132,85 @@ func TestImportAllStoresFingerprint(t *testing.T) {
 	}
 	if _, added, err = ImportAll(db, Options{}); err != nil || added != 0 {
 		t.Fatalf("second import added=%d err=%v", added, err)
+	}
+}
+
+func TestAtuinIncrementalImport(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("HISTFILE", "")
+	t.Setenv("BASH_HISTORY", "")
+	t.Setenv("ATUIN_DB", filepath.Join(dir, "atuin.db"))
+	t.Setenv("MCFLY_HISTORY_DB", "")
+
+	adb, err := sql.Open("sqlite", filepath.Join(dir, "atuin.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer adb.Close()
+	if _, err := adb.Exec(`CREATE TABLE history (
+		id INTEGER PRIMARY KEY, timestamp INTEGER, duration INTEGER, exit INTEGER,
+		command TEXT, cwd TEXT, hostname TEXT)`); err != nil {
+		t.Fatal(err)
+	}
+	insert := func(id, ts int64, cmd, cwd string) {
+		t.Helper()
+		if _, err := adb.Exec(`INSERT INTO history (id, timestamp, duration, exit, command, cwd, hostname)
+			VALUES (?, ?, 1000000, 0, ?, ?, 'mac')`, id, ts*1e9, cmd, cwd); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	db, err := store.Open(filepath.Join(dir, "hist.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	now := time.Now().Unix()
+	insert(1, now-60, "git status", "/tmp/app")
+	_, added, err := ImportAll(db, Options{})
+	if err != nil || added != 1 {
+		t.Fatalf("first import added=%d err=%v", added, err)
+	}
+	if v, _ := db.Meta(AtuinCursorKey); v != "1" {
+		t.Fatalf("cursor = %q, want 1", v)
+	}
+
+	// Nothing new: no rows read, and flat files stay skipped.
+	_, added, err = ImportAll(db, Options{})
+	if err != nil || added != 0 {
+		t.Fatalf("no-op import added=%d err=%v", added, err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".zsh_history"),
+		[]byte(": "+strconv.FormatInt(now, 10)+":0;ls\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HISTFILE", filepath.Join(dir, ".zsh_history"))
+	_, added, _ = ImportAll(db, Options{})
+	if added != 0 {
+		t.Fatalf("flat file imported while atuin is the source: %d", added)
+	}
+	if srcs, _ := db.Sources(); srcs["zsh"] != 0 {
+		t.Fatalf("zsh rows appeared: %+v", srcs)
+	}
+
+	insert(2, now-30, "pwd", "/tmp/app")
+	_, added, err = ImportAll(db, Options{})
+	if err != nil || added != 1 {
+		t.Fatalf("incremental import added=%d err=%v", added, err)
+	}
+	if v, _ := db.Meta(AtuinCursorKey); v != "2" {
+		t.Fatalf("cursor = %q, want 2", v)
+	}
+
+	// A replaced/reset atuin database must be re-read, not silently ignored.
+	if _, err := adb.Exec(`DELETE FROM history`); err != nil {
+		t.Fatal(err)
+	}
+	insert(1, now-10, "make build", "/tmp/other")
+	_, added, err = ImportAll(db, Options{})
+	if err != nil || added != 1 {
+		t.Fatalf("after reset added=%d err=%v", added, err)
 	}
 }

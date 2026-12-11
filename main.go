@@ -20,7 +20,7 @@ import (
 	"hist/internal/tui"
 )
 
-const version = "0.8.0"
+const version = "0.9.0"
 
 func main() {
 	args, noAnim := parseFlags(os.Args[1:])
@@ -514,6 +514,9 @@ func runDoctor(db *store.DB) {
 	}
 	if _, ok := srcs["atuin"]; !ok && hookN == 0 {
 		issues = append(issues, "no exit codes, cwd or durations — run `hist init` (or install atuin).")
+	}
+	if n, ok := srcs["atuin"]; ok && n > 0 && hookN > 0 {
+		issues = append(issues, "capture hook and atuin are both recording — commands will duplicate; keep one (`hist init --remove` drops the hook).")
 	}
 	if len(issues) > 0 {
 		fmt.Printf("\n%s\n", bold("findings"))
