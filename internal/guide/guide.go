@@ -22,8 +22,27 @@ func Steps(events []store.Event) []store.GuideStep { return stepsFrom(events, fa
 func AllSteps(events []store.Event) []store.GuideStep { return stepsFrom(events, true) }
 
 func stepsFrom(events []store.Event, includeAgents bool) []store.GuideStep {
+	return betweenFrom(events, 0, 0, includeAgents)
+}
+
+// Between returns the useful commands recorded from start through end
+// (inclusive), in chronological order. A zero end means now.
+func Between(events []store.Event, start, end int64, includeAgents bool) []store.GuideStep {
+	if end <= 0 {
+		end = time.Now().Unix()
+	}
+	return betweenFrom(events, start, end, includeAgents)
+}
+
+func betweenFrom(events []store.Event, start, end int64, includeAgents bool) []store.GuideStep {
 	out := make([]store.GuideStep, 0, len(events))
 	for _, e := range events {
+		if start > 0 && e.TS < start {
+			continue
+		}
+		if end > 0 && e.TS > end {
+			continue
+		}
 		if (!includeAgents && e.Agent) || strings.TrimSpace(e.Cmd) == "" || IsSelf(e.Cmd) {
 			continue
 		}
@@ -115,6 +134,9 @@ func Markdown(g store.Guide) string {
 			fmt.Fprintf(&b, "`%s`", s.Cmd)
 		}
 		var meta []string
+		if s.Optional {
+			meta = append(meta, "optional")
+		}
 		if s.CWD != "" {
 			meta = append(meta, "in `"+ShortHome(s.CWD)+"`")
 		}
@@ -124,15 +146,26 @@ func Markdown(g store.Guide) string {
 		if len(meta) > 0 {
 			fmt.Fprintf(&b, "  \n   _%s_", strings.Join(meta, " · "))
 		}
+		if s.Note != "" {
+			fmt.Fprintf(&b, "  \n   > %s", s.Note)
+		}
 		b.WriteString("\n")
 	}
 	return b.String()
 }
 
-// Script renders only the commands, one per line, for a shell.
+// Script renders only the commands, with optional steps and notes as comments.
 func Script(g store.Guide) string {
 	var b strings.Builder
 	for _, s := range g.Steps {
+		if s.Optional {
+			b.WriteString("# optional\n")
+		}
+		if s.Note != "" {
+			for _, line := range strings.Split(s.Note, "\n") {
+				b.WriteString("# " + line + "\n")
+			}
+		}
 		b.WriteString(s.Cmd)
 		if !strings.HasSuffix(s.Cmd, "\n") {
 			b.WriteByte('\n')

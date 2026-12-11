@@ -32,6 +32,8 @@ const (
 	ModeGuides
 	ModeGuide
 	ModeGuideForm
+	ModeDraft
+	ModeDraftForm
 )
 
 type animMsg struct{}
@@ -71,6 +73,12 @@ type Options struct {
 	// IncludeAgents lets guides include commands run by AI coding agents. The
 	// timeline index must already include them (--agents).
 	IncludeAgents bool
+	// StartDraft opens the model directly on the open-guide review. Used by
+	// `histdx guide save` when a draft is frozen.
+	StartDraft bool
+	// DraftReplace lets the review replace a saved guide with the same name
+	// without asking (the CLI --force flag).
+	DraftReplace bool
 
 	// RecordRun persists a command histdx executed, after it finishes.
 	RecordRun func(cmd, cwd string, start time.Time, exit int) error
@@ -144,6 +152,14 @@ type Model struct {
 	guideForm       *guideForm
 	includeAgents   bool
 
+	draft        *store.GuideDraft
+	draftIdx     int
+	draftScroll  int
+	draftOnly    bool
+	draftErr     string
+	draftForm    *draftForm
+	draftReplace bool
+
 	slotTpl   *analyze.Template
 	slotCmd   string
 	slotSig   string
@@ -185,6 +201,7 @@ func New(opts Options) *Model {
 		record:        opts.RecordRun,
 		guideStore:    opts.Guides,
 		includeAgents: opts.IncludeAgents,
+		draftReplace:  opts.DraftReplace,
 	}
 	for _, l := range opts.Labels {
 		m.labels[l.Signature] = l
@@ -202,6 +219,11 @@ func New(opts Options) *Model {
 	m.layoutGrid()
 	m.buildCatalog()
 	m.refreshGuides()
+	if opts.StartDraft && m.draft != nil {
+		m.mode = ModeDraft
+		m.draftOnly = true
+		m.draftIdx, m.draftScroll = 0, 0
+	}
 	return m
 }
 
@@ -321,6 +343,10 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.keyGuide(k)
 	case ModeGuideForm:
 		return m.keyGuideForm(k, msg)
+	case ModeDraft:
+		return m.keyDraft(k)
+	case ModeDraftForm:
+		return m.keyDraftForm(k, msg)
 	case ModeHelp:
 		if k == "esc" || k == "q" || k == "?" || k == "enter" || k == " " {
 			m.mode = m.from

@@ -238,6 +238,28 @@ CREATE TABLE IF NOT EXISTS guide_steps (
 );
 CREATE INDEX IF NOT EXISTS idx_guide_steps ON guide_steps(guide_id, pos);
 
+CREATE TABLE IF NOT EXISTS guide_drafts (
+  id         INTEGER PRIMARY KEY CHECK (id = 1),
+  name       TEXT    NOT NULL,
+  note       TEXT    NOT NULL DEFAULT '',
+  start_ts   INTEGER NOT NULL,
+  end_ts     INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS guide_draft_steps (
+  draft_id INTEGER NOT NULL DEFAULT 1 REFERENCES guide_drafts(id) ON DELETE CASCADE,
+  pos      INTEGER NOT NULL,
+  cmd      TEXT    NOT NULL,
+  cwd      TEXT    NOT NULL DEFAULT '',
+  exit     INTEGER NOT NULL DEFAULT -1,
+  ts       INTEGER NOT NULL DEFAULT 0,
+  note     TEXT    NOT NULL DEFAULT '',
+  optional INTEGER NOT NULL DEFAULT 0,
+  included INTEGER NOT NULL DEFAULT 1,
+  PRIMARY KEY (draft_id, pos)
+);
+
 CREATE TABLE IF NOT EXISTS meta (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL

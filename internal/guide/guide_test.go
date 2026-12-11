@@ -106,3 +106,47 @@ func TestIsSelf(t *testing.T) {
 		}
 	}
 }
+
+func TestBetween(t *testing.T) {
+	in := []store.Event{
+		{TS: 10, Cmd: "before"},
+		{TS: 20, Cmd: "histdx guide start"},
+		{TS: 30, Cmd: "brew install postgresql@17", CWD: "/tmp/app"},
+		{TS: 40, Cmd: "go test ./...", Agent: true},
+		{TS: 50, Cmd: "createdb myapp", CWD: "/tmp/app"},
+		{TS: 60, Cmd: "after"},
+	}
+	out := Between(in, 20, 50, false)
+	if len(out) != 2 || out[0].Cmd != "brew install postgresql@17" || out[1].Cmd != "createdb myapp" {
+		t.Fatalf("between = %+v", out)
+	}
+	all := Between(in, 20, 50, true)
+	if len(all) != 3 || all[1].Cmd != "go test ./..." {
+		t.Fatalf("between with agents = %+v", all)
+	}
+	if got := Between(in, 20, 0, false); len(got) != 3 {
+		t.Fatalf("open-ended between = %+v", got)
+	}
+}
+
+func TestMarkdownAndScriptIncludeStepNotes(t *testing.T) {
+	g := store.Guide{
+		Name: "Install", Source: "marker", CreatedAt: 1797000000,
+		Steps: []store.GuideStep{
+			{Cmd: "brew install app", Optional: true, Note: "only on macOS"},
+			{Cmd: "app --version"},
+		},
+	}
+	md := Markdown(g)
+	for _, want := range []string{"optional", "> only on macOS"} {
+		if !strings.Contains(md, want) {
+			t.Fatalf("markdown missing %q:\n%s", want, md)
+		}
+	}
+	script := Script(g)
+	for _, want := range []string{"# optional\n", "# only on macOS\n", "brew install app\n", "app --version\n"} {
+		if !strings.Contains(script, want) {
+			t.Fatalf("script missing %q:\n%s", want, script)
+		}
+	}
+}

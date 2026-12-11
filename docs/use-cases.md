@@ -76,11 +76,11 @@ This is the difference between an alias (a fixed string you must maintain) and a
 
 When the runbook is a *sequence* rather than one command, save the whole block:
 
-1. Open the day and the session where you installed or deployed it.
-2. Press `b`, name the guide, and add a note.
+1. Start it before the work: `histdx guide start "Install Postgres 17"`.
+2. Do the install, then `histdx guide save`. The draft review lets you keep or drop each command, mark optional steps and add notes.
 3. Later, `histdx guide list`, then `histdx guide show "Install Postgres 17" --script` to get the commands back in order.
 
-A guide keeps the working directory and exit code of each step and can be exported as Markdown. See [Guides](guides.md).
+If you forget to start, open the day and the session where you installed it and press `b`, or run `histdx guide save --last 25 "Install Postgres 17"`. A guide keeps the working directory and exit code of each step and can be exported as Markdown. See [Guides](guides.md).
 
 ## 7. Understanding your own habits — capture: any
 

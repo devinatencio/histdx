@@ -110,13 +110,14 @@ It reports:
 5. Press `/` and type part of a command. Results are newest-first; `ctrl+l` labels the selected command; `enter` opens it.
 6. Press `c`. The catalog: families like `docker compose up` with success rates. Press `l` on one to name it.
 7. Press `b` to see saved guides. In a day's session list, `b` saves the selected session as a guide.
-8. Press `?` anywhere for the keymap.
+8. Before an install, run `histdx guide start "Install X"`; after it, `histdx guide save` opens a draft review where you can drop noise and add notes.
+9. Press `?` anywhere for the keymap.
 
 ## Where things live
 
 | Path | Contents |
 | --- | --- |
-| `histdx.db` | events, labels, guides, meta (import cursors, fingerprints) |
+| `histdx.db` | events, labels, guides, open guide draft, meta (import cursors, fingerprints) |
 | `capture.log` | append-only spool from the zsh hook, `0600` |
 | `capture.log.1` | previous spool generation, drained on the next launch |
 

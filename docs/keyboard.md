@@ -122,6 +122,7 @@ While filtering: type to narrow, `backspace` edits, `ctrl+u` clears, `enter` ope
 | `j` `k` / `↑` `↓` | move |
 | `g` / `G` | first / last |
 | `enter` | open the guide |
+| `u` | review the open draft (when one exists) |
 | `d` | remove the guide (asks first) |
 | `esc` / `q` | back to the timeline |
 | `?` | help |
@@ -145,6 +146,36 @@ While filtering: type to narrow, `backspace` edits, `ctrl+u` clears, `enter` ope
 | --- | --- |
 | `tab` / `shift+tab` / `↓` `↑` | switch field (name / note) |
 | `enter` | save the guide |
+| `esc` | cancel |
+
+## Draft review
+
+Opened by `guide save`, or by `u` in the guide list while a guide is open.
+
+| Key | Action |
+| --- | --- |
+| `j` `k` / `↑` `↓` | move between steps |
+| `ctrl+d` / `ctrl+u` | page |
+| `g` / `G` | first / last step |
+| `space` | keep or drop the selected step |
+| `o` | mark the step optional |
+| `e` | edit the step's note |
+| `n` | rename the guide |
+| `i` | edit the guide's note |
+| `s` / `enter` | save the guide |
+| `ctrl+r` | save, replacing a guide with the same name |
+| `d` | discard the draft (asks first) |
+| `esc` / `q` | leave the draft open and return (or quit when opened from `guide save`) |
+
+## Draft edit form
+
+| Key | Action |
+| --- | --- |
+| type | edit the value |
+| `←` `→`, `home`/`ctrl+a`, `end`/`ctrl+e` | move the cursor |
+| `backspace`, `delete` | edit |
+| `ctrl+u` | clear |
+| `enter` | apply |
 | `esc` | cancel |
 
 ## Label form

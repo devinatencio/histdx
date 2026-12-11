@@ -48,6 +48,12 @@ guides(
 guide_steps(
   id, guide_id, pos, cmd, cwd, exit, ts, note, optional
 )
+guide_drafts(
+  id CHECK(id=1), name, note, start_ts, end_ts, created_at
+)
+guide_draft_steps(
+  draft_id, pos, cmd, cwd, exit, ts, note, optional, included
+)
 meta(key PRIMARY KEY, value)
 ```
 
@@ -57,6 +63,7 @@ meta(key PRIMARY KEY, value)
 - `dedupe` is a hash of source, timestamp, command, cwd, host.
 - `meta` holds the capture offset, rotated offset, flat fingerprint, Atuin row cursor and one-time agent backfill marker.
 - `guide_steps` copies commands rather than referencing event ids, so a guide survives event cleanup.
+- `guide_drafts` holds the single open guide; `guide_draft_steps` keeps both included and dropped steps so review edits survive leaving the screen.
 
 ## Import pipeline
 
@@ -83,7 +90,7 @@ At 3k events this is sub-millisecond; at 500k it is the known scaling limit. An 
 
 ## TUI
 
-Bubble Tea v2 + Lip Gloss v2. The model is a single struct with explicit screens (`timeline`, `search`, `day`, `stream`, `detail`, `catalog`, `family`, `review`, `slots`, `form`, `guides`, `guide`, `guide form`, `confirm`, `help`). Each screen has a key handler and a view function; the renderer composes lines, clips to the terminal, and keeps the footer on the last line.
+Bubble Tea v2 + Lip Gloss v2. The model is a single struct with explicit screens (`timeline`, `search`, `day`, `stream`, `detail`, `catalog`, `family`, `review`, `slots`, `form`, `guides`, `guide`, `guide form`, `draft`, `draft form`, `confirm`, `help`). Each screen has a key handler and a view function; the renderer composes lines, clips to the terminal, and keeps the footer on the last line.
 
 Design rules:
 
@@ -149,7 +156,7 @@ The spool rotates at 8 MB and keeps at most two generations, so raw-disk growth 
 - redaction patterns and idempotence
 - capture spool escaping, partial lines, rotation, late writes, permissions
 - sessions (gaps, project switches, retries, midnight overlap)
-- guides (step derivation, self/agent filtering, Markdown/script, store round-trip, TUI form/list)
+- guides (step derivation, self/agent filtering, Markdown/script, store round-trip, TUI form/list, live draft review, time parsing)
 - search ordering (newest/ranked/fuzzy-below-exact), clusters, slot parsing/inference/quoting
 - TUI flows: catalog, labels, slots, sessions, stream, review, ordering toggle
 - the real zsh hook, sourced in a real zsh and parsed back

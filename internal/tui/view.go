@@ -72,6 +72,10 @@ func (m *Model) render() []string {
 		lines = m.viewGuide()
 	case ModeGuideForm:
 		lines = m.viewGuideForm()
+	case ModeDraft:
+		lines = m.viewDraft()
+	case ModeDraftForm:
+		lines = m.viewDraftForm()
 	default:
 		lines = m.viewTimeline()
 	}
@@ -116,6 +120,11 @@ func (m *Model) viewTimeline() []string {
 
 	if hint := m.hint(); hint != "" {
 		lines = append(lines, m.th.Warn.Render(clip(hint, m.w)))
+	}
+	if m.draft != nil {
+		elapsed := analyze.HumanWall(time.Since(time.Unix(m.draft.StartTS, 0)))
+		notice := fmt.Sprintf("open guide: %s (%s) — press b to review", m.draft.Name, elapsed)
+		lines = append(lines, m.th.Warn.Render(clip(notice, m.w)))
 	}
 	lines = append(lines, "")
 
@@ -1022,6 +1031,9 @@ func (m *Model) viewHelp() []string {
 		{"c", "catalog: everything you can do"},
 		{"b", "guides (timeline) / save session (day)"},
 		{"y / m", "copy guide script / Markdown"},
+		{"space / o", "draft: keep or drop / optional step"},
+		{"e / n / i", "draft: step note / name / guide note"},
+		{"s / d", "draft: save / discard"},
 		{"y", "copy day / command"},
 		{"n p", "next / previous command (detail)"},
 		{"r", "run a command (asks first)"},

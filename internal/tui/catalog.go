@@ -26,6 +26,7 @@ const (
 	confirmRun = iota
 	confirmDelete
 	confirmDeleteGuide
+	confirmDiscardDraft
 )
 
 type confirmBox struct {
@@ -531,6 +532,21 @@ func (m *Model) keyConfirm(k string) (tea.Model, tea.Cmd) {
 			}
 			return m, m.flash("guide removed")
 		}
+		if c.kind == confirmDiscardDraft {
+			if m.guideStore != nil {
+				if err := m.guideStore.ClearDraft(); err != nil {
+					return m, m.flash("discard failed: " + err.Error())
+				}
+			}
+			m.draft = nil
+			m.refreshGuides()
+			m.mode = ModeGuides
+			if m.draftOnly {
+				m.draftOnly = false
+				return m, tea.Quit
+			}
+			return m, m.flash("draft discarded")
+		}
 		if m.labStore != nil {
 			if err := m.labStore.DeleteLabel(c.sig); err != nil {
 				return m, m.flash("remove failed: " + err.Error())
@@ -886,6 +902,12 @@ func (m *Model) viewConfirm() []string {
 		lines = append(lines, "    "+th.Text.Render(c.label))
 		lines = append(lines, "")
 		lines = append(lines, "  "+th.Dim.Render("The guide is removed; the commands stay in your history."))
+	} else if c.kind == confirmDiscardDraft {
+		lines = append(lines, "  "+th.Bad.Render("DISCARD THE OPEN GUIDE?"))
+		lines = append(lines, "")
+		lines = append(lines, "    "+th.Text.Render(c.label))
+		lines = append(lines, "")
+		lines = append(lines, "  "+th.Dim.Render("The commands stay in your history; only the draft is discarded."))
 	} else if c.kind == confirmDelete {
 		lines = append(lines, "  "+th.Bad.Render("REMOVE LABEL?"))
 		lines = append(lines, "")
@@ -904,7 +926,7 @@ func (m *Model) viewConfirm() []string {
 		}
 	}
 	lines = append(lines, "", "")
-	if c.kind == confirmDelete || c.kind == confirmDeleteGuide {
+	if c.kind == confirmDelete || c.kind == confirmDeleteGuide || c.kind == confirmDiscardDraft {
 		lines = append(lines, "  "+th.Key.Render("[enter]")+th.Dim.Render(" remove    ")+th.Key.Render("[esc]")+th.Dim.Render(" cancel"))
 	} else {
 		lines = append(lines, "  "+th.Key.Render("[enter]")+th.Dim.Render(" run    ")+th.Key.Render("[esc]")+th.Dim.Render(" cancel"))

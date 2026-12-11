@@ -21,7 +21,7 @@ import (
 	"histdx/internal/tui"
 )
 
-const version = "0.18.0"
+const version = "0.19.0"
 
 func main() {
 	args, noAnim := parseFlags(os.Args[1:])
@@ -52,7 +52,7 @@ func main() {
 	case "label", "labels":
 		runLabel(db, args[1:])
 	case "guide", "guides":
-		runGuide(db, args[1:])
+		runGuide(db, args[1:], noAnim)
 	case "run":
 		runRun(db, args[1:])
 	case "pick":
@@ -126,6 +126,8 @@ usage:
   histdx label add "deploy prod" "docker compose up" "docker compose -f prod.yml up -d"
   histdx label rm "docker compose up"
   histdx guide save --last 20 "Install Postgres"  save a command sequence
+  histdx guide start "Install Postgres"  record a range; save to review it
+  histdx guide status | save | cancel
   histdx guide list | show NAME | export NAME -o FILE
   histdx run <label>  run a labeled command (--print, --yes, --set k=v, --cwd dir)
   histdx capture compact   ingest the spool and start a fresh one
@@ -520,6 +522,13 @@ func runDoctor(db *store.DB) {
 	}
 	if agentN, _ := db.AgentCount(); agentN > 0 {
 		fmt.Printf("  %-12s %d hidden (AI agents; --agents to show)\n", "agents", agentN)
+	}
+	if d, _ := db.Draft(); d != nil {
+		detail := "started " + time.Unix(d.StartTS, 0).Format("Jan 2 15:04")
+		if len(d.Steps) > 0 {
+			detail += fmt.Sprintf(" · %d steps", len(d.Steps))
+		}
+		fmt.Printf("  %-12s %s · %s\n", "open guide", d.Name, detail)
 	}
 	if ix.Redacted > 0 {
 		fmt.Printf("  %-12s %d commands (tokens, passwords, keys)\n", "scrubbed", ix.Redacted)

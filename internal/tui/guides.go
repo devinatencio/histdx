@@ -19,6 +19,9 @@ type GuideStore interface {
 	Guide(name string) (*store.Guide, error)
 	SaveGuide(g store.Guide, replace bool) error
 	DeleteGuide(name string) error
+	Draft() (*store.GuideDraft, error)
+	SaveDraft(d store.GuideDraft) error
+	ClearDraft() error
 }
 
 type guideForm struct {
@@ -58,6 +61,7 @@ func (f *guideForm) del() {
 func (m *Model) refreshGuides() {
 	if m.guideStore == nil {
 		m.guides = nil
+		m.draft = nil
 		return
 	}
 	gs, err := m.guideStore.Guides()
@@ -67,6 +71,12 @@ func (m *Model) refreshGuides() {
 	}
 	m.guides = gs
 	m.clampGuideList()
+	d, err := m.guideStore.Draft()
+	if err != nil {
+		m.status = "guides: " + err.Error()
+		return
+	}
+	m.draft = d
 }
 
 func (m *Model) openGuides() {
@@ -112,6 +122,10 @@ func (m *Model) keyGuides(k string) (tea.Model, tea.Cmd) {
 		}
 	case "enter":
 		return m.openGuide()
+	case "u":
+		if m.draft != nil {
+			m.openDraft(false)
+		}
 	case "d":
 		if g := m.guideSummary(); g != nil {
 			m.confirm = &confirmBox{kind: confirmDeleteGuide, label: g.Name, from: ModeGuides}
@@ -373,15 +387,30 @@ func (m *Model) guideHeight() int {
 func (m *Model) viewGuides() []string {
 	th := m.th
 	lines := []string{m.header("guides", analyze.Plural(len(m.guides), "guide")), ""}
+	if m.draft != nil {
+		included := 0
+		for _, s := range m.draft.Steps {
+			if s.Included {
+				included++
+			}
+		}
+		open := fmt.Sprintf("OPEN  %s · %d/%d steps · u review", m.draft.Name, included, len(m.draft.Steps))
+		lines = append(lines, "  "+th.Warn.Render(clip(open, m.w-2)))
+		lines = append(lines, "")
+	}
 	if len(m.guides) == 0 {
-		lines = append(lines, "  "+th.Dim.Render("no guides yet"))
+		lines = append(lines, "  "+th.Dim.Render("no saved guides yet"))
 		lines = append(lines, "")
 		lines = append(lines, "  "+th.Text.Render("Open a day's sessions, select one, and press b to save it as a guide."))
 		lines = append(lines, "  "+th.Dim.Render("or: histdx guide save --last 20 \"Install Postgres\""))
 		for len(lines) < m.h-1 {
 			lines = append(lines, "")
 		}
-		lines = append(lines, m.footer(key("esc"), "back"))
+		pairs := []string{key("esc"), "back"}
+		if m.draft != nil {
+			pairs = append([]string{key("u"), "review open"}, pairs...)
+		}
+		lines = append(lines, m.footer(pairs...))
 		return lines
 	}
 
@@ -409,12 +438,16 @@ func (m *Model) viewGuides() []string {
 	for len(lines) < m.h-1 {
 		lines = append(lines, "")
 	}
-	lines = append(lines, m.footer(
+	pairs := []string{
 		key("enter"), "open",
 		key("d"), "remove",
 		key("j/k"), "move",
 		key("esc"), "back",
-	))
+	}
+	if m.draft != nil {
+		pairs = append([]string{key("u"), "review open"}, pairs...)
+	}
+	lines = append(lines, m.footer(pairs...))
 	return lines
 }
 
@@ -453,6 +486,9 @@ func (m *Model) viewGuide() []string {
 			lines = append(lines, "      "+th.Dim.Render(clip(extra, m.w-8)))
 		}
 		var meta []string
+		if s.Optional {
+			meta = append(meta, "optional")
+		}
 		if s.CWD != "" {
 			meta = append(meta, "in "+guide.ShortHome(s.CWD))
 		}
@@ -461,6 +497,9 @@ func (m *Model) viewGuide() []string {
 		}
 		if len(meta) > 0 {
 			lines = append(lines, "      "+th.Faint.Render(strings.Join(meta, " · ")))
+		}
+		if s.Note != "" {
+			lines = append(lines, "      "+th.Accent2.Render("note: "+s.Note))
 		}
 		if len(lines) >= m.h-1 {
 			break

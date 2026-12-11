@@ -115,7 +115,15 @@ histdx imports Atuin's AI-agent rows but hides them by default, so the timeline,
 
 ## How do I save an install guide?
 
-Open the day, select the session, press `b`, name it. Or from the CLI: `histdx guide save --last 25 "Install Postgres"`. Read it later with `histdx guide show "Install Postgres" --script`, or export Markdown with `histdx guide export`. See [Guides](guides.md).
+Open the day, select the session, press `b`, name it. Or start one before the work:
+
+```sh
+histdx guide start "Install Postgres"
+# ... install ...
+histdx guide save
+```
+
+`guide save` opens a draft review: `space` drops a noisy step, `e` adds a note, `s` saves. Forgotten to stop? The timeline and `histdx doctor` show the open guide; `histdx guide save --at "15:42"` trims the end, or `histdx guide cancel` discards it. Forgotten to start? Save the session or `histdx guide save --last 25 "Install Postgres"`. Read it later with `histdx guide show "Install Postgres" --script`, or export Markdown with `histdx guide export`. See [Guides](guides.md).
 
 ## The timeline is bars, not a calendar
 

@@ -99,25 +99,33 @@ A family can have only one label. `add` refuses to replace a different name unle
 
 ### `histdx guide …`
 
-Guides are ordered command sequences with a note — install recipes, deploy runbooks, "how I set this up". They are saved retrospectively from history; no new recording starts.
+Guides are ordered command sequences with a note — install recipes, deploy runbooks, "how I set this up". They can be saved retrospectively from history or recorded live with a start marker; histdx never starts a second recorder.
 
 | Command | Effect |
 | --- | --- |
-| `histdx guide save [flags] [name]` | save the latest session (default) or the last N commands |
-| `histdx guide list` | list guides, newest first |
+| `histdx guide start "Name" [--note TEXT] [--replace]` | record a live range from now |
+| `histdx guide status` | show the open guide, elapsed time and steps so far |
+| `histdx guide save [flags] [name]` | finish an open guide (review it), or save the latest session / last N commands |
+| `histdx guide cancel` | discard the open guide |
+| `histdx guide list` | list guides, newest first, with the open one at the top |
 | `histdx guide show <name> [--md \| --script]` | read a guide; Markdown or commands only |
 | `histdx guide export <name> [-o FILE]` | write Markdown (stdout unless `-o` is given) |
-| `histdx guide rm <name>` | remove a guide |
+| `histdx guide rm <name>` | remove a saved guide |
 
-`save` flags:
+`start` / `save` flags:
 
 | Flag | Effect |
 | --- | --- |
-| `--last N` | take the newest N commands instead of a session |
-| `--session last` | use the most recent session (the default) |
-| `--note TEXT` | add a note to the guide |
-| `--force`, `-f` | replace an existing guide with the same name |
+| `--note TEXT` | add or change the guide's note |
+| `--at TIME` | end an open guide at a time (`15:04`, `2h ago`, `2026-12-11 15:04`) |
+| `--yes`, `-y` | save an open guide without opening the draft review |
 | `--dry-run` | print the steps; save nothing |
+| `--replace` | `start`: discard the open guide and start over |
+| `--last N` | without an open guide: take the newest N commands |
+| `--session last` | without an open guide: use the most recent session (the default) |
+| `--force`, `-f` | replace a saved guide with the same name |
+
+Only one guide can be open. `start` stores a timestamp; `save` freezes the range and opens the TUI review (drop steps, mark optional, add notes). The review persists its edits, so `esc` is safe. Without a terminal, `--yes` saves the frozen steps directly. If you forget to stop, the open guide is shown by `doctor`, the timeline and `guide list`; `--at` trims the end.
 
 Names are case-insensitive. A guide excludes AI-agent commands and histdx's own invocations by default (`--agents` includes agent commands); failed commands and their exit codes are kept. `--script` is the safe way to reuse one:
 
@@ -125,7 +133,7 @@ Names are case-insensitive. A guide excludes AI-agent commands and histdx's own 
 histdx guide show "Install Postgres 17" --script | pbcopy
 ```
 
-Guides are stored in `histdx.db`; they are not yet included in the JSONL export. Use `histdx guide export` for a portable Markdown copy. See **[Guides](guides.md)**.
+Guides and open drafts are stored in `histdx.db`; they are not yet included in the JSONL export. Use `histdx guide export` for a portable Markdown copy. See **[Guides](guides.md)**.
 
 ### `histdx run <label> [flags]`
 

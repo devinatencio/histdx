@@ -28,7 +28,7 @@ histdx  ·  2,981 commands  ·  20 active days  ·  Nov 21 → Dec 10
 | **[Command detail](docs/search.md#detail)** | Exit code, duration, cwd, success rate, usual directory, neighbours, heuristic flag decoder |
 | **[Sessions](docs/sessions.md)** | Work grouped by project + time gap; retries; day and week reviews you can copy |
 | **[Catalog](docs/catalog.md)** | Command families derived from real use, success rates, curated labels, templates, `{slot}` pickers |
-| **[Guides](docs/guides.md)** | Save a session or the last N commands as a named, ordered runbook; read it later or export Markdown |
+| **[Guides](docs/guides.md)** | Record a live range or save a session as a named runbook; draft review, notes, Markdown export |
 | **[Capture](docs/capture.md)** | Zero-fork zsh hook, or import Atuin; cwd, exit code, duration for every new command |
 | **[Backup](docs/commands.md)** | JSONL export of events and labels; idempotent re-import |
 | **[Privacy](docs/capture.md#privacy)** | Local SQLite, `0600`, secrets scrubbed at ingest, no telemetry, no network |
@@ -57,6 +57,14 @@ Save the install you just did as a guide:
 ```sh
 histdx guide save --last 25 "Install Postgres 17"
 histdx guide show "Install Postgres 17" --script
+```
+
+Or start recording before the work, then review what was captured:
+
+```sh
+histdx guide start "Install Postgres 17"
+# ... install ...
+histdx guide save
 ```
 
 ### Renamed from `hist`
@@ -89,7 +97,7 @@ capture block is replaced the next time you run `histdx init --write`.
 | [Search and detail](docs/search.md) | ranking, sorting, dedupe, labels from results, the detail pane |
 | [Sessions and review](docs/sessions.md) | how sessions split, projects, retries, day/week review |
 | [Catalog, labels, templates](docs/catalog.md) | families, labels, slots, running recipes |
-| [Guides](docs/guides.md) | saving a session as a runbook, notes, Markdown export |
+| [Guides](docs/guides.md) | live or retrospective, draft review, notes, Markdown export |
 | [Capture](docs/capture.md) | hook, Atuin, flat files, spool rotation, privacy |
 | [Keyboard reference](docs/keyboard.md) | every key on every screen |
 | [CLI reference](docs/commands.md) | every command and flag, including `snapshot` |
@@ -99,7 +107,7 @@ capture block is replaced the next time you run `histdx init --write`.
 
 ## Status
 
-`histdx` is a working v0.18 with tests for the import pipeline, redaction, sessions, search, labels, slots, guides, and the TUI flows. It is not a history *recorder* in competition with Atuin: it is the lens. Sync, LLM narration and Windows are deliberate non-features for now — see [Limits](docs/troubleshooting.md#limits).
+`histdx` is a working v0.19 with tests for the import pipeline, redaction, sessions, search, labels, slots, guides, and the TUI flows. It is not a history *recorder* in competition with Atuin: it is the lens. Sync, LLM narration and Windows are deliberate non-features for now — see [Limits](docs/troubleshooting.md#limits).
 
 ## Development
 
