@@ -23,7 +23,7 @@ import (
 
 // version is a variable so release builds can set it with -ldflags
 // "-X main.version=...". The value here is the development default.
-var version = "0.19.1"
+var version = "0.20.0"
 
 func main() {
 	args, noAnim := parseFlags(os.Args[1:])
@@ -55,6 +55,8 @@ func main() {
 		runLabel(db, args[1:])
 	case "guide", "guides":
 		runGuide(db, args[1:], noAnim)
+	case "service", "services":
+		runService(args[1:])
 	case "run":
 		runRun(db, args[1:])
 	case "pick":
@@ -120,6 +122,8 @@ usage:
   histdx init         install the zsh capture hook (exit code, cwd, duration)
   histdx import       import history from zsh, bash, fish, atuin or mcfly
   histdx import --file history.jsonl   merge a histdx export
+  histdx service install   import in the background (launchd/systemd --user)
+  histdx service status | uninstall
   histdx export [-o FILE]              write a JSONL export of events and labels
   histdx doctor       check how much history you are actually keeping
   histdx stats        print a plain-text summary
@@ -157,7 +161,7 @@ func runTUI(db *store.DB, noAnim bool) {
 	}
 	if n == 0 {
 		fmt.Fprintln(os.Stderr, dim("first run — importing your shell history…"))
-		if err := importAndReport(db, false); err != nil {
+		if err := importAndReport(db, false, false); err != nil {
 			fatal("import failed: %v", err)
 		}
 	} else {
@@ -218,7 +222,7 @@ func loadLabels(db *store.DB) []tui.Label {
 	return out
 }
 
-func importAndReport(db *store.DB, forceFlat bool) error {
+func importAndReport(db *store.DB, forceFlat, quiet bool) error {
 	before, _ := db.Count()
 	skip := false
 	if before > 0 && !forceFlat {
@@ -230,6 +234,9 @@ func importAndReport(db *store.DB, forceFlat bool) error {
 	}
 	// Ingest after the flat files: hook events replace flat duplicates.
 	hookN := ingestCapture(db)
+	if quiet {
+		return nil
+	}
 	agentN, _ := db.AgentCount()
 	printImport(results, added, before == 0, hookN, skip, agentN)
 	return nil
@@ -318,12 +325,15 @@ func printImport(results []sources.Result, added int, firstRun bool, hookN int, 
 
 func runImport(db *store.DB, args []string) {
 	forceFlat := false
+	quiet := false
 	file := ""
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
 		case a == "--flat":
 			forceFlat = true
+		case a == "--quiet" || a == "-q":
+			quiet = true
 		case a == "--file" || a == "-f":
 			if i+1 >= len(args) {
 				fatal("--file needs a path")
@@ -338,8 +348,11 @@ func runImport(db *store.DB, args []string) {
 		runImportFile(db, file)
 		return
 	}
-	if err := importAndReport(db, forceFlat); err != nil {
+	if err := importAndReport(db, forceFlat, quiet); err != nil {
 		fatal("%v", err)
+	}
+	if quiet {
+		return
 	}
 	ix, err := loadIndex(db)
 	if err != nil {
@@ -470,7 +483,7 @@ func runInit(db *store.DB, args []string) {
 	}
 	// Bring the past in first: the hook only records forward.
 	hookN, _ := db.SourceCount("hook")
-	if err := importAndReport(db, hookN == 0); err != nil {
+	if err := importAndReport(db, hookN == 0, false); err != nil {
 		fatal("import: %v", err)
 	}
 	backup, err := shellhook.Install(sh.RC, block)

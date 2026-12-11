@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>histdx — a time machine for your shell history</title>
+<meta name="description" content="histdx turns your shell history into a calendar, timeline, search, sessions, weekly reviews, command catalog and named guides. Local-only, static, fast.">
+<script>document.documentElement.classList.add('js')</script>
+<meta name="theme-color" content="#070b16">
+<meta property="og:title" content="histdx — a time machine for your shell history">
+<meta property="og:description" content="A calendar and timeline for your shell history, search that reads like one, weekly reviews, a command catalog and named install guides. Local-only and fast.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://devinatencio.github.io/histdx/assets/og.png">
+<meta property="og:url" content="https://devinatencio.github.io/histdx/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070b16'/%3E%3Ctext x='32' y='44' font-family='monospace' font-size='34' font-weight='700' text-anchor='middle' fill='%2360e6d4'%3Eh%3C/text%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #070b16;
+    --bg2: #0a1020;
+    --panel: #0c1426;
+    --panel2: #101a30;
+    --line: #1e2d4b;
+    --line2: #2b4168;
+    --text: #e9f1ff;
+    --muted: #94a7c4;
+    --faint: #63779a;
+    --mint: #60e6d4;
+    --mint-soft: #b7fff5;
+    --violet: #a78bfa;
+    --blue: #7dd3fc;
+    --amber: #fbbf24;
+    --pink: #f472b6;
+    --green: #34d399;
+    --red: #fb7185;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    --sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --wrap: 1160px;
+    --radius: 18px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: var(--sans);
+    color: var(--text);
+    background:
+      radial-gradient(900px 520px at 82% -10%, rgba(96,230,212,.11), transparent 65%),
+      radial-gradient(820px 520px at 8% 108%, rgba(167,139,250,.1), transparent 65%),
+      var(--bg);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  body::before {
+    content: "";
+    position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background-image: linear-gradient(rgba(125,211,252,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(125,211,252,.035) 1px, transparent 1px);
+    background-size: 44px 44px;
+    mask-image: linear-gradient(to bottom, black, transparent 78%);
+  }
+  a { color: var(--mint-soft); text-decoration: none; }
+  a:hover { color: #fff; }
+  img { max-width: 100%; }
+  code, pre, .mono { font-family: var(--mono); }
+  .wrap { width: min(var(--wrap), calc(100% - 40px)); margin: 0 auto; position: relative; z-index: 1; }
+  .skip { position: absolute; left: -9999px; top: 0; background: var(--mint); color: #001714; padding: 10px 16px; z-index: 99; border-radius: 0 0 10px 0; font-weight: 700; }
+  .skip:focus { left: 0; }
+
+  header.nav { position: sticky; top: 0; z-index: 20; backdrop-filter: blur(14px); background: rgba(7,11,22,.74); border-bottom: 1px solid rgba(30,45,75,.7); }
+  .nav-inner { display: flex; align-items: center; justify-content: space-between; height: 64px; }
+  .brand { display: flex; align-items: center; gap: 11px; font-family: var(--mono); font-weight: 700; letter-spacing: -.5px; color: #fff; font-size: 20px; }
+  .brand-mark { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: linear-gradient(135deg, rgba(96,230,212,.2), rgba(167,139,250,.15)); border: 1px solid rgba(96,230,212,.35); color: var(--mint); font-size: 15px; }
+  .nav-links { display: flex; align-items: center; gap: 24px; font-size: 14px; color: var(--muted); }
+  .nav-links a:hover { color: #fff; }
+  .nav-cta { display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border: 1px solid var(--line2); border-radius: 10px; color: var(--text); font-size: 13px; font-weight: 600; background: rgba(255,255,255,.02); }
+  .nav-cta:hover { border-color: var(--mint); color: #fff; }
+  @media (max-width: 860px) { .nav-links { display: none; } }
+
+  .hero { padding: 82px 0 48px; display: grid; grid-template-columns: 1.02fr .98fr; gap: 52px; align-items: center; }
+  .eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: .16em; color: var(--mint); text-transform: uppercase; display: flex; align-items: center; gap: 10px; }
+  .eyebrow::before { content: ""; width: 22px; height: 1px; background: var(--mint); display: inline-block; }
+  h1 { font-size: clamp(44px, 6vw, 72px); line-height: .98; letter-spacing: -.055em; margin: 18px 0 20px; font-weight: 760; }
+  h1 .accent { color: var(--mint); }
+  .lede { font-size: clamp(17px, 1.6vw, 20px); color: var(--muted); max-width: 570px; margin: 0 0 28px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 9px; padding: 13px 19px; border-radius: 11px; font-weight: 700; font-size: 14px; border: 1px solid transparent; transition: .15s ease; }
+  .btn-primary { background: var(--mint); color: #001714; box-shadow: 0 0 0 1px rgba(96,230,212,.3), 0 12px 34px rgba(96,230,212,.16); }
+  .btn-primary:hover { background: #9bfff2; color: #001714; transform: translateY(-1px); }
+  .btn-ghost { border-color: var(--line2); color: var(--text); background: rgba(255,255,255,.02); }
+  .btn-ghost:hover { border-color: var(--mint); color: #fff; }
+  .install-line { margin-top: 18px; display: flex; align-items: center; gap: 10px; color: var(--faint); font-family: var(--mono); font-size: 12.5px; }
+  .install-line code { color: var(--mint-soft); }
+
+  .terminal { border: 1px solid var(--line); border-radius: var(--radius); background: linear-gradient(180deg, #0a1426, #08101f); box-shadow: 0 30px 80px rgba(0,0,0,.55); overflow: hidden; }
+  .term-bar { display: flex; align-items: center; gap: 8px; padding: 12px 15px; border-bottom: 1px solid var(--line); background: #0b162a; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; }
+  .dot.r { background: #ff5f57; } .dot.y { background: #febc2e; } .dot.g { background: #28c840; }
+  .term-title { margin-left: 8px; color: var(--faint); font-family: var(--mono); font-size: 11.5px; }
+  .term-body { padding: 18px 18px 20px; overflow-x: auto; }
+  .term-body pre { margin: 0; font-family: var(--mono); font-size: 11.5px; line-height: 1.66; color: #d8e8ff; white-space: pre; }
+  .term-note { margin: 13px 2px 0; color: var(--faint); font-size: 12.5px; line-height: 1.55; }
+  .c-mint { color: var(--mint); } .c-violet { color: var(--violet); } .c-blue { color: var(--blue); }
+  .c-amber { color: var(--amber); } .c-pink { color: var(--pink); } .c-green { color: var(--green); }
+  .c-red { color: var(--red); } .c-faint { color: var(--faint); } .c-white { color: #fff; }
+  @media (max-width: 980px) { .hero { grid-template-columns: 1fr; padding-top: 54px; gap: 34px; } }
+
+  section { padding: 72px 0; }
+  .section-head { max-width: 760px; margin-bottom: 34px; }
+  .kicker { font-family: var(--mono); font-size: 11.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--mint); }
+  h2 { font-size: clamp(30px, 3.6vw, 44px); line-height: 1.06; letter-spacing: -.04em; margin: 10px 0 12px; font-weight: 730; }
+  .section-head p { color: var(--muted); font-size: 16.5px; margin: 0; max-width: 680px; }
+
+  .grid { display: grid; gap: 14px; }
+  .grid.cols-3 { grid-template-columns: repeat(3, 1fr); }
+  .grid.cols-2 { grid-template-columns: repeat(2, 1fr); }
+  @media (max-width: 900px) { .grid.cols-3, .grid.cols-2 { grid-template-columns: 1fr; } }
+  .card { background: linear-gradient(180deg, rgba(16,26,48,.9), rgba(12,20,38,.9)); border: 1px solid var(--line); border-radius: 16px; padding: 22px; }
+  .card:hover { border-color: var(--line2); }
+  .card .ico { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: rgba(96,230,212,.08); border: 1px solid rgba(96,230,212,.2); color: var(--mint); font-family: var(--mono); font-size: 14px; margin-bottom: 14px; }
+  .card h3 { margin: 0 0 7px; font-size: 16.5px; letter-spacing: -.015em; }
+  .card p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.6; }
+  .card .tagline { color: var(--faint); font-family: var(--mono); font-size: 11px; margin-top: 12px; }
+
+  .split { display: grid; grid-template-columns: .92fr 1.08fr; gap: 38px; align-items: center; }
+  @media (max-width: 980px) { .split { grid-template-columns: 1fr; } }
+  .prose p { color: var(--muted); font-size: 15.5px; }
+  .prose ul { margin: 16px 0 0; padding: 0; list-style: none; }
+  .prose li { color: var(--muted); font-size: 14.5px; padding: 8px 0 8px 25px; position: relative; border-top: 1px solid rgba(30,45,75,.55); }
+  .prose li:first-child { border-top: 0; }
+  .prose li::before { content: "→"; position: absolute; left: 0; color: var(--mint); font-family: var(--mono); }
+  .code-card { background: #08101f; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  .code-card .term-bar { background: #0b162a; }
+  .code-card pre { margin: 0; padding: 18px; font-family: var(--mono); font-size: 12px; line-height: 1.7; color: #d8e8ff; overflow-x: auto; }
+  .note { border-left: 2px solid var(--amber); background: rgba(251,191,36,.05); border-radius: 0 10px 10px 0; padding: 13px 15px; color: var(--muted); font-size: 13.5px; margin-top: 18px; }
+  .note strong { color: var(--text); }
+
+  .install { padding-top: 30px; }
+  .install-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  @media (max-width: 900px) { .install-grid { grid-template-columns: 1fr; } }
+  .install-card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+  .install-card h3 { margin: 0 0 4px; font-size: 15px; }
+  .install-card .sub { color: var(--faint); font-size: 12.5px; margin-bottom: 14px; }
+  .copy { display: flex; align-items: center; gap: 8px; background: #08101f; border: 1px solid var(--line); border-radius: 9px; padding: 9px 10px; }
+  .copy code { flex: 1; font-size: 11.5px; color: var(--mint-soft); overflow-x: auto; white-space: nowrap; }
+  .copy button { appearance: none; border: 0; background: transparent; color: var(--faint); font-family: var(--mono); font-size: 10.5px; cursor: pointer; padding: 2px 4px; }
+  .copy button:hover { color: var(--mint); }
+
+  .docs-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  @media (max-width: 900px) { .docs-grid { grid-template-columns: repeat(2, 1fr); } }
+  .doc-link { display: block; padding: 14px 15px; border: 1px solid var(--line); border-radius: 12px; background: rgba(12,20,38,.55); color: var(--text); font-size: 13.5px; }
+  .doc-link span { display: block; color: var(--faint); font-size: 11.5px; margin-top: 2px; }
+
+  footer { border-top: 1px solid var(--line); padding: 30px 0 46px; color: var(--faint); font-size: 12.5px; }
+  .foot-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+  .foot-links { display: flex; gap: 20px; }
+  .foot-links a { color: var(--muted); }
+  .foot-links a:hover { color: var(--mint); }
+
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="#top" aria-label="histdx home">
+      <span class="brand-mark">h</span> histdx
+    </a>
+    <nav class="nav-links" aria-label="Primary">
+      <a href="#features">Features</a>
+      <a href="#guides">Guides</a>
+      <a href="#retention">Retention</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/devinatencio/histdx/tree/main/docs">Docs</a>
+    </nav>
+    <a class="nav-cta" href="https://github.com/devinatencio/histdx">GitHub <span aria-hidden="true">↗</span></a>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero wrap" id="top">
+    <div>
+      <div class="eyebrow">Local-first shell history</div>
+      <h1>Your history,<br><span class="accent">finally legible.</span></h1>
+      <p class="lede">histdx turns the commands you already ran into a calendar and timeline, search that reads like one, work sessions, weekly reviews, a catalog of commands, and named install guides.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="#install">Install histdx</a>
+        <a class="btn btn-ghost" href="https://github.com/devinatencio/histdx">View source</a>
+      </div>
+      <div class="install-line"><span>macOS:</span> <code>brew install devinatencio/tap/histdx</code></div>
+    </div>
+
+    <div class="terminal" aria-label="histdx terminal preview">
+      <div class="term-bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">histdx — timeline</span></div>
+      <div class="term-body">
+<pre><span class="c-mint">histdx</span>  <span class="c-faint">·</span>  <span class="c-faint">3,842 commands</span>  <span class="c-faint">·</span>  <span class="c-faint">67 active days</span>  <span class="c-faint">·</span>  <span class="c-faint">Oct 1 → Dec 11</span>
+
+     <span class="c-faint">Oct</span>                          <span class="c-faint">Nov</span>                          <span class="c-faint">Dec</span>
+<span class="c-mint">  ▂▃▅▂▁▁▂▃▆▇▅▃▂▁▁▂▃▅▇█▆▃▂▁▁▂▃▅▆▇▅▃▂▁▁▂▃▅▆▇█▆▄▂▁▁▂▃▅▆▇▅▃▂▁</span>
+<span class="c-faint">  peak 146 · Thu Nov 20</span>
+
+  <span class="c-violet">Thu Dec 11</span>  <span class="c-faint">·</span>  <span class="c-faint">4 sessions</span>  <span class="c-faint">·</span>  <span class="c-faint">2h 18m</span>
+  <span class="c-mint">▌</span> <span class="c-white">09:12–10:04  histdx</span>  <span class="c-faint">52m · 84 commands</span>
+  <span class="c-faint">    go · git · make</span>
+    <span class="c-blue">14:30–15:42  api</span>  <span class="c-faint">1h 12m · 121 commands</span>
+  <span class="c-faint">    docker · psql</span>
+
+  <span class="c-faint">enter</span> day   <span class="c-faint">/</span> search   <span class="c-faint">v</span> review   <span class="c-faint">b</span> guides   <span class="c-faint">c</span> catalog
+</pre>
+      </div>
+    </div>
+  </section>
+
+  <section id="features" class="wrap">
+    <div class="section-head">
+      <div class="kicker">What it does</div>
+      <h2>The shape of your work, not a wall of text.</h2>
+      <p>Everything is built from the commands you already have. No new recorder, no cloud, no LLM in the path.</p>
+    </div>
+    <div class="grid cols-3">
+      <div class="card"><div class="ico">▦</div><h3>Calendar &amp; timeline</h3><p>An adaptive heatmap, day scrub, sessions and a reverse-chronological stream. Short histories get a daily pulse instead of an empty calendar.</p><div class="tagline">← → days · enter sessions</div></div>
+      <div class="card"><div class="ico">⌕</div><h3>Search that reads well</h3><p>Newest-first by default, best-match on <code>ctrl+s</code>, identical commands collapsed with <code>×N</code>, and a detail pane with exit, cwd and neighbours.</p><div class="tagline">/ search · pgup/pgdn page</div></div>
+      <div class="card"><div class="ico">◷</div><h3>Sessions &amp; review</h3><p>Work grouped by project and time gap, with retries and measured time. Copy a day or paste a week into standup.</p><div class="tagline">v review · tab week</div></div>
+      <div class="card"><div class="ico">☰</div><h3>Catalog</h3><p>Command families derived from real use, success rates, curated labels, templates and <code>{slot}</code> pickers.</p><div class="tagline">c catalog · l label</div></div>
+      <div class="card"><div class="ico">✦</div><h3>Guides</h3><p>Save a session or the last N commands as a named, ordered runbook. Review it, drop noise, mark optional steps and add notes.</p><div class="tagline">b guides · y copy script</div></div>
+      <div class="card"><div class="ico">◈</div><h3>Private by construction</h3><p>One local SQLite file, mode 0600, secrets scrubbed at ingest. No account, no telemetry, no network calls.</p><div class="tagline">local-only · deterministic</div></div>
+    </div>
+  </section>
+
+  <section id="guides" class="wrap">
+    <div class="split">
+      <div>
+        <div class="kicker">Guides</div>
+        <h2>A whole install, not just one command.</h2>
+        <p class="prose">Climb out of the terminal after a successful install and save the sequence as a guide. histdx already has the commands, directories and exit codes; it just needs a name.</p>
+        <ul class="prose">
+          <li>Start live with <code>histdx guide start "Install Postgres 17"</code>, then <code>histdx guide save</code>.</li>
+          <li>Or save retrospectively from the latest session, or the last N commands.</li>
+          <li>Review the draft: <code>space</code> keeps or drops a step, <code>e</code> adds a note, <code>o</code> marks it optional.</li>
+          <li>Read it later with <code>guide show --script</code>, or export Markdown for a repo.</li>
+        </ul>
+        <p class="note"><strong>Forgot to stop?</strong> The guide stays open. The timeline and <code>histdx doctor</code> show it; <code>guide save --at 15:42</code> trims the end. Forgot to start? Save the session or the last N commands.</p>
+      </div>
+      <div class="code-card">
+        <div class="term-bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">guide save</span></div>
+<pre><span class="c-mint">$</span> histdx guide start <span class="c-amber">"Install Postgres 17"</span>
+<span class="c-faint">recording guide</span> <span class="c-white">Install Postgres 17</span>
+
+<span class="c-mint">$</span> histdx guide save
+
+<span class="c-violet">DRAFT</span>  Install Postgres 17           <span class="c-faint">6m 21s</span>
+  <span class="c-mint">[x]</span> <span class="c-white">1</span>  brew install postgresql@17      <span class="c-faint">~/Code/app</span>
+  <span class="c-mint">[x]</span> <span class="c-white">2</span>  brew services start postgresql@17
+  <span class="c-mint">[ ]</span> <span class="c-white">3</span>  ls                              <span class="c-faint">drop this</span>
+  <span class="c-mint">[x]</span><span class="c-amber">~</span> <span class="c-white">4</span>  createdb myapp                  <span class="c-faint">exit 1</span>
+
+  <span class="c-faint">space</span> keep/drop   <span class="c-faint">e</span> note   <span class="c-faint">o</span> optional   <span class="c-faint">s</span> save
+</pre>
+      </div>
+    </div>
+  </section>
+
+  <section id="retention" class="wrap">
+    <div class="split">
+      <div class="code-card">
+        <div class="term-bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">keep every command</span></div>
+<pre><span class="c-mint">$</span> histdx service install
+<span class="c-green">installed</span> dev.devinatencio.histdx
+  <span class="c-faint">interval</span>  15m
+  <span class="c-faint">log</span>       ~/Library/Logs/histdx.log
+
+<span class="c-mint">$</span> histdx service status
+installed and loaded
+
+<span class="c-faint">$</span> histdx doctor
+  <span class="c-faint">source</span>       atuin (3,842)
+  <span class="c-faint">estimated</span>    0 commands
+</pre>
+      </div>
+      <div>
+        <div class="kicker">Retention</div>
+        <h2>A 10k history cap is not a 10k limit on histdx.</h2>
+        <p>Once a command is in <code>histdx.db</code>, the shell's cap cannot delete it. But histdx is not a background recorder by default: if it never runs, a capped flat file can roll over first.</p>
+        <ul class="prose">
+          <li><strong>Atuin</strong> keeps its own database outside the shell cap; histdx imports it incrementally.</li>
+          <li><strong>The zsh hook</strong> appends every command to a spool, independent of shell history.</li>
+          <li><strong><code>histdx service install</code></strong> runs a quiet import every 15 minutes with launchd or systemd <code>--user</code>.</li>
+        </ul>
+        <p class="note"><strong>On a headless server</strong> without a user systemd session, use cron: <code>*/15 * * * * histdx import --quiet</code>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="install" class="wrap install">
+    <div class="section-head">
+      <div class="kicker">Install</div>
+      <h2>One static binary. No runtime.</h2>
+      <p>macOS through Homebrew, Linux through your package manager, or build from source.</p>
+    </div>
+    <div class="install-grid">
+      <div class="install-card">
+        <h3>macOS</h3>
+        <div class="sub">Homebrew</div>
+        <div class="copy"><code>brew install devinatencio/tap/histdx</code><button data-copy="brew install devinatencio/tap/histdx" type="button">copy</button></div>
+        <p class="sub" style="margin-top:12px">Then <code>histdx</code>. Run <code>histdx init</code> for the zsh capture hook, or keep Atuin.</p>
+      </div>
+      <div class="install-card">
+        <h3>Linux</h3>
+        <div class="sub">.deb / .rpm · amd64 &amp; arm64</div>
+        <div class="copy"><code>sudo rpm -i histdx-0.20.0-1.x86_64.rpm</code><button data-copy="sudo rpm -i histdx-0.20.0-1.x86_64.rpm" type="button">copy</button></div>
+        <p class="sub" style="margin-top:12px">Or <code>sudo dpkg -i histdx_0.20.0-1_amd64.deb</code>. Packages are on the <a href="https://github.com/devinatencio/histdx/releases">release page</a>.</p>
+      </div>
+      <div class="install-card">
+        <h3>Source</h3>
+        <div class="sub">Go 1.27, no cgo</div>
+        <div class="copy"><code>git clone https://github.com/devinatencio/histdx.git</code><button data-copy="git clone https://github.com/devinatencio/histdx.git" type="button">copy</button></div>
+        <p class="sub" style="margin-top:12px"><code>cd histdx &amp;&amp; make install</code>, or <code>make build &amp;&amp; ./histdx</code>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap" id="docs">
+    <div class="section-head">
+      <div class="kicker">Documentation</div>
+      <h2>Short pages for every surface.</h2>
+    </div>
+    <div class="docs-grid">
+      <a class="doc-link" href="https://github.com/devinatencio/histdx/blob/main/docs/getting-started.md">Getting started<span>install · first run · capture source</span></a>
+      <a class="doc-link" href="https://github.com/devinatencio/histdx/blob/main/docs/timeline.md">Timeline<span>calendar · pulse · sessions · stream</span></a>
+      <a class="doc-link" href="https://github.com/devinatencio/histdx/blob/main/docs/search.md">Search<span>ranking · sorting · detail</span></a>
+      <a class="doc-link" href="https://github.com/devinatencio/histdx/blob/main/docs/catalog.md">Catalog<span>families · labels · slots</span></a>
+      <a class="doc-link" href="https://github.com/devinatencio/histdx/blob/main/docs/guides.md">Guides<span>live · review · Markdown</span></a>
+      <a class="doc-link" href="https://github.com/devinatencio/histdx/blob/main/docs/capture.md">Capture<span>hook · Atuin · service · privacy</span></a>
+      <a class="doc-link" href="https://github.com/devinatencio/histdx/blob/main/docs/keyboard.md">Keyboard<span>every key · pgup/pgdn</span></a>
+      <a class="doc-link" href="https://github.com/devinatencio/histdx/blob/main/docs/commands.md">CLI<span>every command and flag</span></a>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap foot-inner">
+    <div><span class="c-mint mono">histdx</span> · local-first, deterministic, MIT.</div>
+    <div class="foot-links">
+      <a href="https://github.com/devinatencio/histdx">GitHub</a>
+      <a href="https://github.com/devinatencio/histdx/releases">Releases</a>
+      <a href="https://github.com/devinatencio/homebrew-tap">Homebrew tap</a>
+      <a href="https://github.com/devinatencio/histdx/blob/main/LICENSE">License</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+  document.querySelectorAll("[data-copy]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var text = b.getAttribute("data-copy");
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(text).then(function () {
+          var old = b.textContent;
+          b.textContent = "copied";
+          setTimeout(function () { b.textContent = old; }, 1200);
+        });
+      }
+    });
+  });
+</script>
+</body>
+</html>

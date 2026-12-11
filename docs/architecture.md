@@ -29,7 +29,7 @@ Every reader (TUI, `stats`, `doctor`, `review`, `snapshot`) builds the same in-m
 | `internal/analyze` | index building: days, levels, clusters/families, sessions, reviews, search, template slots |
 | `internal/guide` | guide derivation from events/sessions, Markdown and script rendering |
 | `internal/tui` | Bubble Tea model, screens, keymaps, theme, rendering |
-| `main` | CLI dispatch, import/doctor/init/review/run/guide/snapshot, label persistence adapter |
+| `main` | CLI dispatch, import/doctor/init/review/run/guide/service/snapshot, label persistence adapter |
 
 ## Schema
 
@@ -158,6 +158,7 @@ The spool rotates at 8 MB and keeps at most two generations, so raw-disk growth 
 - capture spool escaping, partial lines, rotation, late writes, permissions
 - sessions (gaps, project switches, retries, midnight overlap)
 - guides (step derivation, self/agent filtering, Markdown/script, store round-trip, TUI form/list, live draft review, time parsing)
+- background service templates and interval parsing
 - search ordering (newest/ranked/fuzzy-below-exact), clusters, slot parsing/inference/quoting
 - TUI flows: catalog, labels, slots, sessions, stream, review, ordering toggle
 - the real zsh hook, sourced in a real zsh and parsed back

@@ -19,6 +19,8 @@ histdx  ·  2,981 commands  ·  20 active days  ·  Nov 21 → Dec 10
 
 `histdx` is the layer your shell history is missing: a calendar and a timeline, search that reads like one, work sessions, a weekly review, a catalog of commands you can name and run, and guides that keep a whole install or deploy sequence. Local-only, deterministic, and fast.
 
+**[Website](https://devinatencio.github.io/histdx/)** · **[Releases](https://github.com/devinatencio/histdx/releases)** · **[Documentation](docs/getting-started.md)**
+
 ## What you get
 
 | Feature | What it does |
@@ -30,6 +32,7 @@ histdx  ·  2,981 commands  ·  20 active days  ·  Nov 21 → Dec 10
 | **[Catalog](docs/catalog.md)** | Command families derived from real use, success rates, curated labels, templates, `{slot}` pickers |
 | **[Guides](docs/guides.md)** | Record a live range or save a session as a named runbook; draft review, notes, Markdown export |
 | **[Capture](docs/capture.md)** | Zero-fork zsh hook, or import Atuin; cwd, exit code, duration; untimed shell history imported with estimated time |
+| **[Retention](docs/capture.md#automatic-import)** | Background launchd/systemd import every 15 minutes, so a capped shell file cannot roll over first |
 | **[Backup](docs/commands.md)** | JSONL export of events and labels; idempotent re-import |
 | **[Privacy](docs/capture.md#privacy)** | Local SQLite, `0600`, secrets scrubbed at ingest, no telemetry, no network |
 
@@ -45,9 +48,9 @@ Linux from the release page:
 
 ```sh
 # Debian / Ubuntu
-sudo dpkg -i histdx_0.19.1-1_amd64.deb
+sudo dpkg -i histdx_0.20.0-1_amd64.deb
 # Fedora / RHEL / AlmaLinux
-sudo rpm -i histdx-0.19.1-1.x86_64.rpm
+sudo rpm -i histdx-0.20.0-1.x86_64.rpm
 ```
 
 `arm64` packages are published alongside `amd64`. The packages install the
@@ -80,6 +83,15 @@ Using **Atuin** already? Do not run both recorders. Install Atuin, run `histdx i
 Atuin also records commands run by AI coding agents. `histdx` imports them but tags them and hides them from the timeline, search and picker by default; start it with `--agents` (or `HISTDX_SHOW_AGENTS=1`) to include them.
 
 No hook and no Atuin also works: `histdx` imports `~/.zsh_history`, `~/.bash_history`, fish and mcfly. It just cannot know the directory or exit code of commands that were never recorded. Commands without timestamps are still imported using the history file's mtime and marked estimated; add `HISTTIMEFORMAT='%s'` (bash) or `EXTENDED_HISTORY` (zsh) for exact new times.
+
+A capped shell history can drop commands before histdx sees them. Install the background importer so that does not happen:
+
+```sh
+histdx service install       # every 15 minutes; launchd or systemd --user
+histdx service status
+```
+
+Or use Atuin, which keeps its own database outside the shell cap. `histdx service uninstall` removes the importer.
 
 Save the install you just did as a guide:
 
@@ -136,7 +148,7 @@ capture block is replaced the next time you run `histdx init --write`.
 
 ## Status
 
-`histdx` is a working v0.19 with tests for the import pipeline, redaction, sessions, search, labels, slots, guides, and the TUI flows. It is not a history *recorder* in competition with Atuin: it is the lens. Sync, LLM narration and Windows are deliberate non-features for now — see [Limits](docs/troubleshooting.md#limits).
+`histdx` is a working v0.20 with tests for the import pipeline, redaction, sessions, search, labels, slots, guides, background import, and the TUI flows. It is not a history *recorder* in competition with Atuin: it is the lens. Sync, LLM narration and Windows are deliberate non-features for now — see [Limits](docs/troubleshooting.md#limits).
 
 ## Development
 
@@ -155,7 +167,7 @@ Release artifacts are built by `scripts/release.sh` (also run from the tag
 workflow in `.github/workflows/release.yml`):
 
 ```sh
-make release VERSION=0.19.1
+make release VERSION=0.20.0
 ```
 
 It writes to `dist/`:
@@ -172,7 +184,7 @@ After the release workflow publishes the source tarball, refresh the formula's
 URL and checksum with:
 
 ```sh
-./scripts/update-homebrew.sh 0.19.1
+./scripts/update-homebrew.sh 0.20.0
 ```
 
 Then commit and push the tap.

@@ -54,7 +54,32 @@ Typing filters (newest-first, identical commands collapsed), `↑`/`↓` move, `
 
 ### `histdx import [--flat] [--file FILE]`
 
-Imports all sources, reports parsed/kept per source, and ingests the hook spool. `--flat` forces flat files even when a capture hook or Atuin is active. `--file` (or `-f`) merges a JSONL export instead of reading shell sources.
+Imports all sources, reports parsed/kept per source, and ingests the hook spool. `--flat` forces flat files even when a capture hook or Atuin is active. `--file` (or `-f`) merges a JSONL export instead of reading shell sources. `--quiet` suppresses the report; it is what the background service uses.
+
+### `histdx service …`
+
+Installs a background importer so a capped shell history cannot roll over before histdx sees it.
+
+| Command | Effect |
+| --- | --- |
+| `histdx service install [--interval 15m] [--bin PATH]` | install and start the importer |
+| `histdx service status` | show whether it is installed and running |
+| `histdx service uninstall` | stop and remove it |
+| `histdx service print` | print the launchd/systemd files; change nothing |
+
+On macOS it writes a launchd user agent (`~/Library/LaunchAgents/dev.devinatencio.histdx.plist`) and logs to `~/Library/Logs/histdx.log`. On Linux it writes a systemd `--user` service and timer under `~/.config/systemd/user/`. The scheduled command is:
+
+```sh
+histdx import --quiet
+```
+
+The interval defaults to 15 minutes. On a headless server without a user systemd session, use cron instead:
+
+```cron
+*/15 * * * * /usr/bin/histdx import --quiet
+```
+
+`--bin PATH` pins the executable path; by default histdx uses the `histdx` on `PATH`.
 
 ### `histdx export [-o FILE]`
 
