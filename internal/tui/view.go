@@ -291,7 +291,7 @@ func (t *Theme) bar(level int, selected bool) string {
 	}
 	col := t.ramp[level]
 	if selected {
-		col = "#bb9af7"
+		col = t.selected
 	}
 	return lipgloss.NewStyle().Foreground(lipgloss.Color(col)).Render("█")
 }
@@ -532,6 +532,23 @@ func (m *Model) dayPanelWide() []string {
 	if d == nil {
 		return append(left, m.th.Dim.Render("no commands on this day"))
 	}
+	// The wide panel used to hard-code a 52-cell command column, leaving most
+	// of a large terminal empty. Size the right column from the actual width.
+	leftW, gap := 44, 4
+	if m.w < 120 {
+		leftW = 32
+	}
+	rightW := m.w
+	if m.w >= 96 {
+		rightW = m.w - leftW - gap
+	}
+	if rightW < 24 {
+		rightW = 24
+	}
+	cmdW := rightW - 9
+	if cmdW < 12 {
+		cmdW = 12
+	}
 	count := m.th.Text.Render(fmt.Sprintf("%d commands", d.Count))
 	if d.Fails > 0 {
 		count += "  " + m.th.Bad.Render(fmt.Sprintf("%d failed", d.Fails))
@@ -558,7 +575,7 @@ func (m *Model) dayPanelWide() []string {
 			if i >= 3 {
 				break
 			}
-			right = append(right, m.th.Accent2.Render("›")+" "+m.th.Dim.Render(clip(analyze.ShortHome(dir.Name), 40)))
+			right = append(right, m.th.Accent2.Render("›")+" "+m.th.Dim.Render(clip(analyze.ShortHome(dir.Name), rightW-2)))
 		}
 		right = append(right, "")
 	}
@@ -574,13 +591,13 @@ func (m *Model) dayPanelWide() []string {
 		right = append(right, fmt.Sprintf("%s %s %s",
 			m.th.Faint.Render(e.Time().Format("15:04")),
 			mark,
-			m.th.Dim.Render(clip(e.Cmd, 52))))
+			m.th.Dim.Render(clip(e.Cmd, cmdW))))
 	}
 
 	if m.w < 96 {
 		return append(append(left, ""), right...)
 	}
-	return columns(left, right, 44, 4)
+	return columns(left, right, leftW, gap)
 }
 
 func (m *Model) panelWidth() int {

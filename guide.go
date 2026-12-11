@@ -541,6 +541,7 @@ func runDraftReview(db *store.DB, noAnim, force bool) {
 		Guides:        db,
 		Doctor:        doctorNotes(db, ix),
 		NoAnim:        noAnim,
+		Theme:         themeMode,
 		IncludeAgents: showAgents(),
 		StartDraft:    true,
 		DraftReplace:  force,

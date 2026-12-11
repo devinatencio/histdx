@@ -226,12 +226,13 @@ While typing a value: `enter` commits, `esc` cancels, `←` `→` move the curso
 | `backspace` / `ctrl+u` | edit / clear the query |
 | `esc` / `ctrl+c` | cancel, leaving the line untouched |
 
-`enter` only inserts; press `enter` again in the shell to execute.
+`enter` only inserts; press `enter` again in the shell to execute. Running `histdx pick` directly only prints to stdout — use the zsh widget, or see **[Insert a command without running it](picker.md)** for a custom key and Atuin setup.
 
 ## Global
 
 | Flag / env | Effect |
 | --- | --- |
+| `--theme auto\|dark\|light\|mono` / `HISTDX_THEME` | choose the palette; `auto` detects a light or dark terminal |
 | `--no-anim` | disable the reveal animation |
 | `--no-color` / `NO_COLOR=1` | disable colour |
 | `CLICOLOR=0` | disable colour |

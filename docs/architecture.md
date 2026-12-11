@@ -22,6 +22,7 @@ Every reader (TUI, `stats`, `doctor`, `review`, `snapshot`) builds the same in-m
 | Package | Responsibility |
 | --- | --- |
 | `internal/store` | SQLite schema, insert/query, labels, guides, meta, hook ingest (flat-duplicate replacement), in-place text scrub |
+| `internal/config` | small JSON preferences such as the saved theme |
 | `internal/sources` | zsh/bash/fish/McFly/Atuin parsers, cross-source dedupe, fingerprints, Atuin cursor, read-only scan for `histdx secrets` |
 | `internal/capture` | spool format, escaping, offset ingest, rotation, redaction at ingest, purge |
 | `internal/shellhook` | zsh block generation, install/uninstall, shell + rc detection |
@@ -109,7 +110,7 @@ Design rules:
 - Never block input on animation; `--no-anim` exists.
 - No mouse dependency.
 - Width/height are respected at 80×24 and above; footers drop hints rather than truncating, and always keep the way out.
-- Colour is a single accent family; `NO_COLOR` falls back to glyphs.
+- Dark and light palettes share one accent system; `--theme auto` uses the terminal background query and `NO_COLOR` falls back to glyphs.
 
 ## Export and import
 

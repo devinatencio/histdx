@@ -11,7 +11,7 @@
 name: histdx
 arch: amd64
 platform: linux
-version: 0.21.0
+version: 0.22.0
 release: "1"
 section: utils
 priority: optional
@@ -67,6 +67,10 @@ contents:
       mode: 0644
   - src: docs/keyboard.md
     dst: /usr/share/doc/histdx/docs/keyboard.md
+    file_info:
+      mode: 0644
+  - src: docs/picker.md
+    dst: /usr/share/doc/histdx/docs/picker.md
     file_info:
       mode: 0644
   - src: docs/search.md

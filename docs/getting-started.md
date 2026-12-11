@@ -18,9 +18,9 @@ Linux from the release page (use `arm64` on ARM):
 
 ```sh
 # Debian / Ubuntu
-sudo dpkg -i histdx_0.21.0-1_amd64.deb
+sudo dpkg -i histdx_0.22.0-1_amd64.deb
 # Fedora / RHEL / AlmaLinux
-sudo rpm -i histdx-0.21.0-1.x86_64.rpm
+sudo rpm -i histdx-0.22.0-1.x86_64.rpm
 ```
 
 From source:
@@ -87,6 +87,30 @@ Open a new terminal (or `source ~/.zshrc`), run a command, then `histdx`. New co
 ```
 
 It replaces the shell's normal Up/Ctrl-R and overrides Atuin's bindings if both are installed. The block embeds the absolute path of the `histdx` binary, so it works even when `histdx` is not on `PATH`; set `HISTDX_BIN` to override.
+
+Without Atuin, the one-command version is:
+
+```sh
+histdx init --write --insert-key '^X^P'
+```
+
+That keeps Up/Ctrl-R untouched and adds Ctrl-X Ctrl-P instead.
+
+**Using Atuin?** Keep its Up/Ctrl-R and bind a separate key instead:
+
+```zsh
+__histdx_insert() {
+  local cmd
+  cmd=$(histdx pick --query "$BUFFER") || return
+  BUFFER=$cmd
+  CURSOR=${#BUFFER}
+  zle reset-prompt
+}
+zle -N __histdx_insert
+bindkey '^X^P' __histdx_insert
+```
+
+Put that at the end of `~/.zshrc`, after Atuin's init, then `source ~/.zshrc`. Press **Ctrl-X Ctrl-P** at the prompt; the selected command is inserted but not executed. See **[Insert a command without running it](picker.md)** for the full explanation, verification and troubleshooting.
 
 Details, including what it does to `SAVEHIST` and how the spool rotates: **[Capture](capture.md)**.
 

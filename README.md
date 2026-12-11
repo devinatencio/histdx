@@ -50,9 +50,9 @@ Linux from the release page:
 
 ```sh
 # Debian / Ubuntu
-sudo dpkg -i histdx_0.21.0-1_amd64.deb
+sudo dpkg -i histdx_0.22.0-1_amd64.deb
 # Fedora / RHEL / AlmaLinux
-sudo rpm -i histdx-0.21.0-1.x86_64.rpm
+sudo rpm -i histdx-0.22.0-1.x86_64.rpm
 ```
 
 `arm64` packages are published alongside `amd64`. The packages install the
@@ -79,9 +79,17 @@ make install                    # or: make build && ./histdx
 histdx init                       # preview the zsh capture hook
 histdx init --write               # install it (backs up ~/.zshrc)
 histdx init --write --keys        # also bind Up / Ctrl-R to the picker
+histdx init --write --insert-key '^X^P'   # or: add a separate picker key
+# Atuin user? Keep its keys and bind a separate picker key:
+# see docs/picker.md
 # open a new terminal, run a command, then:
 histdx
+
+# light/white terminal?
+histdx theme light
 ```
+
+That saves the preference. The default `auto` asks the terminal for its background and falls back to dark. Use `histdx --theme dark` for a one-off override, or `HISTDX_THEME=dark` for a per-shell override.
 
 Using **Atuin** already? Do not run both recorders. Install Atuin, run `histdx init --remove`, and `histdx` will import Atuin's database instead — see **[Capture](docs/capture.md)**.
 
@@ -155,6 +163,7 @@ capture block is replaced the next time you run `histdx init --write`.
 | [Catalog, labels, templates](docs/catalog.md) | families, labels, slots, running recipes |
 | [Guides](docs/guides.md) | live or retrospective, draft review, notes, Markdown export |
 | [Capture](docs/capture.md) | hook, Atuin, flat files, spool rotation, privacy |
+| [Insert without running](docs/picker.md) | `histdx pick`, zsh widget, custom keys, Atuin setup |
 | [Background import](docs/service.md) | launchd/systemd schedule, logs, status, cron fallback |
 | [Keyboard reference](docs/keyboard.md) | every key on every screen |
 | [CLI reference](docs/commands.md) | every command and flag, including `snapshot` and `secrets` |
@@ -164,7 +173,7 @@ capture block is replaced the next time you run `histdx init --write`.
 
 ## Status
 
-`histdx` is a working v0.21 with tests for the import pipeline, redaction, sessions, search, labels, slots, guides, background import, and the TUI flows. It is not a history *recorder* in competition with Atuin: it is the lens. Sync, LLM narration and Windows are deliberate non-features for now — see [Limits](docs/troubleshooting.md#limits).
+`histdx` is a working v0.22 with tests for the import pipeline, redaction, sessions, search, labels, slots, guides, background import, and the TUI flows. It is not a history *recorder* in competition with Atuin: it is the lens. Sync, LLM narration and Windows are deliberate non-features for now — see [Limits](docs/troubleshooting.md#limits).
 
 ## Feedback
 
@@ -187,7 +196,7 @@ Release artifacts are built by `scripts/release.sh` (also run from the tag
 workflow in `.github/workflows/release.yml`):
 
 ```sh
-make release VERSION=0.21.0
+make release VERSION=0.22.0
 ```
 
 It writes to `dist/`:
@@ -204,7 +213,7 @@ After the release workflow publishes the source tarball, refresh the formula's
 URL and checksum with:
 
 ```sh
-./scripts/update-homebrew.sh 0.21.0
+./scripts/update-homebrew.sh 0.22.0
 ```
 
 Then commit and push the tap.

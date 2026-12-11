@@ -55,6 +55,26 @@ func Detect() Shell {
 	return Shell{Name: name, RC: ""}
 }
 
+// ValidInsertKey accepts the zsh key notation used for a custom picker binding,
+// for example ^X^P or ^[[A. It deliberately rejects quoting and shell syntax so
+// the sequence can be embedded in the generated rc block safely.
+func ValidInsertKey(k string) bool {
+	if len(k) < 2 || k[0] != '^' {
+		return false
+	}
+	for _, r := range k[1:] {
+		switch {
+		case r >= 'A' && r <= 'Z',
+			r >= 'a' && r <= 'z',
+			r >= '0' && r <= '9',
+			r == '@', r == '[', r == ']', r == '?', r == '_', r == '-', r == '~', r == '^':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 // KeysInstalled reports whether the rc file's histdx block binds the picker.
 func KeysInstalled(rc string) bool {
 	if rc == "" {
@@ -87,6 +107,12 @@ func LegacyInstalled(rc string) bool {
 // is unset at shell startup. includeKeys adds the Up/Ctrl-R picker bindings,
 // using bin (the histdx executable path) so it works without PATH setup.
 func ZshBlock(dataDir string, includeHistory, includeKeys bool, bin string) string {
+	return ZshBlockWithKey(dataDir, includeHistory, includeKeys, "", bin)
+}
+
+// ZshBlockWithKey is ZshBlock plus an extra picker binding such as "^X^P". The
+// custom key does not replace Up or Ctrl-R.
+func ZshBlockWithKey(dataDir string, includeHistory, includeKeys bool, insertKey, bin string) string {
 	history := ""
 	if includeHistory {
 		history = `# histdx: raise the caps that silently truncate your history.
@@ -95,10 +121,22 @@ SAVEHIST=200000
 setopt EXTENDED_HISTORY INC_APPEND_HISTORY SHARE_HISTORY
 `
 	}
+	if insertKey != "" && !ValidInsertKey(insertKey) {
+		insertKey = ""
+	}
 	keys := ""
-	if includeKeys {
+	if includeKeys || insertKey != "" {
+		bindings := ""
+		if includeKeys {
+			bindings += "bindkey '^[[A' __histdx_pick\n" +
+				"bindkey '^[OA' __histdx_pick\n" +
+				"bindkey '^R' __histdx_pick\n"
+		}
+		if insertKey != "" {
+			bindings += "bindkey '" + insertKey + "' __histdx_pick\n"
+		}
 		keys = `
-# histdx: Up / Ctrl-R open the command picker. Installed with --keys.
+# histdx: command picker. Installed with --keys or --insert-key.
 typeset -g __histdx_bin="${HISTDX_BIN:-__HISTDX_BIN__}"
 __histdx_pick() {
   local __histdx_cmd
@@ -111,12 +149,10 @@ __histdx_pick() {
   [[ -n $__histdx_cmd ]] || return
   BUFFER=$__histdx_cmd
   CURSOR=${#BUFFER}
+  zle reset-prompt
 }
 zle -N __histdx_pick
-bindkey '^[[A' __histdx_pick
-bindkey '^[OA' __histdx_pick
-bindkey '^R' __histdx_pick
-`
+` + bindings
 	}
 	block := `# >>> histdx capture >>>
 # histdx: records every command with time, exit code, duration and directory.

@@ -69,6 +69,9 @@ type Options struct {
 	Doctor []string
 	NoAnim bool
 	Title  string // wordmark, defaults to "histdx"
+	// Theme is auto, dark, light or mono. Auto requests the terminal
+	// background and falls back to dark when the terminal does not answer.
+	Theme  ThemeMode
 	Guides GuideStore
 	// IncludeAgents lets guides include commands run by AI coding agents. The
 	// timeline index must already include them (--agents).
@@ -88,11 +91,13 @@ const animFrames = 18
 
 // Model is the whole application state.
 type Model struct {
-	th  *Theme
-	ix  *analyze.Index
-	w   int
-	h   int
-	now time.Time
+	th        *Theme
+	themeMode ThemeMode
+	themeDark bool
+	ix        *analyze.Index
+	w         int
+	h         int
+	now       time.Time
 
 	mode Mode
 	from Mode
@@ -187,7 +192,9 @@ type Model struct {
 // New builds the model over an index.
 func New(opts Options) *Model {
 	m := &Model{
-		th:            NewTheme(noColor()),
+		th:            NewTheme(opts.Theme, true),
+		themeMode:     opts.Theme,
+		themeDark:     true,
 		ix:            opts.Index,
 		w:             100,
 		h:             32,
@@ -244,12 +251,21 @@ func (m *Model) ShowDay(d *analyze.Day) {
 	m.mode = ModeDay
 }
 
-// Init starts the reveal animation.
+// Init starts the reveal animation and, in auto mode, asks the terminal for its
+// background color.
 func (m *Model) Init() tea.Cmd {
-	if m.noAnim {
-		return nil
+	var cmds []tea.Cmd
+	if m.themeMode == ThemeAuto {
+		cmds = append(cmds, requestBackground())
 	}
-	return m.tick()
+	if !m.noAnim {
+		cmds = append(cmds, m.tick())
+	}
+	return tea.Batch(cmds...)
+}
+
+func requestBackground() tea.Cmd {
+	return func() tea.Msg { return tea.RequestBackgroundColor() }
 }
 
 func (m *Model) tick() tea.Cmd {
@@ -259,6 +275,12 @@ func (m *Model) tick() tea.Cmd {
 // Update handles messages.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case tea.BackgroundColorMsg:
+		if m.themeMode == ThemeAuto {
+			m.themeDark = msg.IsDark()
+			m.th = NewTheme(m.themeMode, m.themeDark)
+		}
+		return m, nil
 	case tea.WindowSizeMsg:
 		if msg.Width > 0 {
 			m.w = msg.Width

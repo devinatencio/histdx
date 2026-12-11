@@ -1,4 +1,4 @@
-.TH HISTDX 1 "2026-12-11" "histdx 0.21.0" "User Commands"
+.TH HISTDX 1 "2026-12-11" "histdx 0.22.0" "User Commands"
 .SH NAME
 histdx \- a time machine for your shell history
 .SH SYNOPSIS
@@ -28,10 +28,22 @@ with no arguments to open the interactive timeline.
 .B histdx
 Open the timeline.
 .TP
-.B histdx init [--write|--print|--remove] [--keys]
+.B histdx init [--write|--print|--remove] [--keys] [--insert-key KEY]
 Preview, install or remove the zsh capture hook. With
 .B --keys
 also bind Up and Ctrl-R to the picker.
+.B --insert-key
+adds a separate picker binding without replacing Up or Ctrl-R; use zsh key
+notation such as
+.BR ^X^P .
+.TP
+.B histdx theme [auto|dark|light|mono]
+Save the default palette. With no argument, print the configured value, the
+effective value and the config file path. A one-off
+.B --theme
+or the
+.B HISTDX_THEME
+environment variable overrides the saved value.
 .TP
 .B histdx import [--flat] [--file FILE] [--reset-approx] [--quiet]
 Import all available history sources, merge a JSONL export, or rebuild
@@ -119,6 +131,12 @@ Measure a synthetic corpus in a temporary database.
 Print the version.
 .SH OPTIONS
 .TP
+.B \-\-theme auto|dark|light|mono
+Choose the palette.
+.B auto
+asks the terminal for its background and falls back to dark if it does not
+answer.
+.TP
 .B \-\-no-anim
 Disable the timeline reveal animation.
 .TP
@@ -146,6 +164,14 @@ elsewhere.
 Set to 1 to include AI-agent commands; same as
 .BR \-\-agents .
 .TP
+.B HISTDX_THEME
+Set to auto, dark, light or mono; overrides
+.B histdx theme
+for this environment.
+.TP
+.B HISTDX_CONFIG_DIR
+Override the configuration directory.
+.TP
 .B HISTFILE, BASH_HISTORY
 Override the zsh or bash history file.
 .TP
@@ -166,6 +192,10 @@ Spool rotation threshold, default 8 MB.
 .TP
 .I ~/Library/Application Support/histdx/histdx.db
 Events, labels, guides, drafts and import cursors. Mode 0600.
+.TP
+.I ~/Library/Application Support/histdx/config.json
+Saved preferences such as the theme. Mode 0600. On Linux the path is
+.IR ${XDG_CONFIG_HOME:-~/.config}/histdx/config.json .
 .TP
 .I ~/Library/Application Support/histdx/capture.log
 Append-only zsh hook spool. Mode 0600.

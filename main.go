@@ -14,6 +14,7 @@ import (
 
 	"github.com/devinatencio/histdx/internal/analyze"
 	"github.com/devinatencio/histdx/internal/capture"
+	"github.com/devinatencio/histdx/internal/config"
 	"github.com/devinatencio/histdx/internal/runs"
 	"github.com/devinatencio/histdx/internal/secrets"
 	"github.com/devinatencio/histdx/internal/shellhook"
@@ -24,10 +25,16 @@ import (
 
 // version is a variable so release builds can set it with -ldflags
 // "-X main.version=...". The value here is the development default.
-var version = "0.21.0"
+var version = "0.22.0"
 
 func main() {
+	themeMode = themeFromConfig()
 	args, noAnim := parseFlags(os.Args[1:])
+	// Theme is a preference command and does not need the history database.
+	if len(args) > 0 && args[0] == "theme" {
+		runTheme(args[1:])
+		return
+	}
 	// Bring a pre-rename hist data directory across before opening the DB.
 	_, _ = store.MigrateLegacy()
 	dbPath := filepath.Join(store.DataDir(), "histdx.db")
@@ -89,21 +96,64 @@ func main() {
 	}
 }
 
+// themeMode is resolved once from --theme or HISTDX_THEME and passed to every
+// TUI entry point (timeline, picker, demo, snapshot, guide review).
+var themeMode = tui.ThemeAuto
+
+// themeFromConfig is the base preference. parseFlags then applies
+// HISTDX_THEME and --theme as overrides.
+func themeFromConfig() tui.ThemeMode {
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "histdx: %v; using auto\n", err)
+		return tui.ThemeAuto
+	}
+	if cfg.Theme == "" {
+		return tui.ThemeAuto
+	}
+	mode, err := tui.ParseTheme(cfg.Theme)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "histdx: %v; using auto\n", err)
+		return tui.ThemeAuto
+	}
+	return mode
+}
+
 func parseFlags(args []string) ([]string, bool) {
 	noAnim := false
+	themeSet := false
 	var rest []string
-	for _, a := range args {
-		switch a {
-		case "--no-anim":
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--no-anim":
 			noAnim = true
-		case "--no-color":
+		case a == "--no-color":
 			os.Setenv("NO_COLOR", "1")
-		case "--agents":
+		case a == "--agents":
 			os.Setenv("HISTDX_SHOW_AGENTS", "1")
-		case "--version":
+		case a == "--theme":
+			if i+1 >= len(args) {
+				fatal("--theme needs auto, dark, light or mono")
+			}
+			i++
+			mode, err := tui.ParseTheme(args[i])
+			if err != nil {
+				fatal("%v", err)
+			}
+			themeMode = mode
+			themeSet = true
+		case strings.HasPrefix(a, "--theme="):
+			mode, err := tui.ParseTheme(strings.TrimPrefix(a, "--theme="))
+			if err != nil {
+				fatal("%v", err)
+			}
+			themeMode = mode
+			themeSet = true
+		case a == "--version":
 			fmt.Println("histdx", version)
 			os.Exit(0)
-		case "-h", "--help":
+		case a == "-h" || a == "--help":
 			if len(rest) == 0 {
 				rest = append(rest, "help")
 			} else {
@@ -113,7 +163,56 @@ func parseFlags(args []string) ([]string, bool) {
 			rest = append(rest, a)
 		}
 	}
+	if !themeSet {
+		if v := os.Getenv("HISTDX_THEME"); v != "" {
+			mode, err := tui.ParseTheme(v)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "histdx: %v; using auto\n", err)
+			} else {
+				themeMode = mode
+			}
+		}
+	}
 	return rest, noAnim
+}
+
+func runTheme(args []string) {
+	cfg, err := config.Load()
+	if err != nil {
+		fatal("%v", err)
+	}
+	if len(args) == 0 {
+		configured := cfg.Theme
+		if configured == "" {
+			configured = "auto (default)"
+		}
+		fmt.Printf("%s\n\n", bold("histdx theme"))
+		fmt.Printf("  %-11s %s\n", "configured", configured)
+		fmt.Printf("  %-11s %s\n", "effective", themeMode)
+		fmt.Printf("  %-11s %s\n", "file", shortPath(config.Path()))
+		return
+	}
+	if args[0] == "-h" || args[0] == "--help" {
+		fmt.Print("usage: histdx theme [auto|dark|light|mono]\n")
+		return
+	}
+	if len(args) > 1 {
+		fatal("usage: histdx theme [auto|dark|light|mono]")
+	}
+	mode, err := tui.ParseTheme(args[0])
+	if err != nil {
+		fatal("%v", err)
+	}
+	cfg.Theme = mode.String()
+	if err := config.Save(cfg); err != nil {
+		fatal("%v", err)
+	}
+	fmt.Printf("%s %s\n", good("saved"), mode.String())
+	fmt.Printf("  %-11s %s\n", "file", shortPath(config.Path()))
+	fmt.Println(dim("  applies to the timeline, picker, demo and snapshot"))
+	if v := os.Getenv("HISTDX_THEME"); v != "" {
+		fmt.Printf("  %s\n", warn("HISTDX_THEME="+v+" overrides the saved value for this environment"))
+	}
 }
 
 func usage() {
@@ -130,6 +229,7 @@ usage:
   histdx service status | uninstall
   histdx export [-o FILE]              write a JSONL export of events and labels
   histdx doctor       check how much history you are actually keeping
+  histdx theme light  save the default palette (auto, dark, light or mono)
   histdx secrets [--details] [--peek] [--sources]   scan stored history for secrets
   histdx secrets --apply      scrub the database and raw spool (backs up first)
   histdx stats        print a plain-text summary
@@ -152,9 +252,12 @@ init flags:
   --write           apply the hook to your shell config (backs it up first)
   --print           print the hook for dotfiles, change nothing
   --remove          remove the hook
-  --keys            also bind Up / Ctrl-R to histdx pick (zsh)
+  --keys            also bind Up / Ctrl-R to histdx pick
+  --insert-key KEY  also bind KEY to histdx pick, e.g. --insert-key '^X^P' (zsh)
 
 flags:
+  --theme MODE      one-off palette: auto, dark, light or mono
+                    persist with: histdx theme MODE; also HISTDX_THEME
   --no-anim         disable the reveal animation
   --no-color        disable color (also honours NO_COLOR)
 `)
@@ -193,6 +296,7 @@ func runTUI(db *store.DB, noAnim bool) {
 		Guides:        db,
 		Doctor:        notes,
 		NoAnim:        noAnim,
+		Theme:         themeMode,
 		IncludeAgents: showAgents(),
 		RecordRun: func(cmd, cwd string, start time.Time, exit int) error {
 			return runs.Record(db, cmd, cwd, start, exit)
@@ -398,17 +502,30 @@ Reads zsh, bash, fish, Atuin and McFly history and ingests the hook spool.
 
 func runInit(db *store.DB, args []string) {
 	write, remove, printOnly, keys := false, false, false, false
-	for _, a := range args {
-		switch a {
-		case "--write":
+	insertKey := ""
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--write":
 			write = true
-		case "--remove":
+		case a == "--remove":
 			remove = true
-		case "--print":
+		case a == "--print":
 			printOnly = true
-		case "--keys":
+		case a == "--keys":
 			keys = true
+		case a == "--insert-key":
+			if i+1 >= len(args) {
+				fatal("--insert-key needs a zsh key sequence, for example ^X^P")
+			}
+			i++
+			insertKey = args[i]
+		case strings.HasPrefix(a, "--insert-key="):
+			insertKey = strings.TrimPrefix(a, "--insert-key=")
 		}
+	}
+	if insertKey != "" && !shellhook.ValidInsertKey(insertKey) {
+		fatal("--insert-key must be a zsh key sequence such as ^X^P")
 	}
 	sh := shellhook.Detect()
 
@@ -436,7 +553,7 @@ func runInit(db *store.DB, args []string) {
 	if err != nil || exe == "" {
 		exe = "histdx"
 	}
-	block := shellhook.ZshBlock(store.DefaultDataDir(), includeHistory, keys, exe)
+	block := shellhook.ZshBlockWithKey(store.DefaultDataDir(), includeHistory, keys, insertKey, exe)
 
 	if printOnly {
 		fmt.Print(block)
@@ -497,6 +614,9 @@ func runInit(db *store.DB, args []string) {
 			fmt.Println(warn("  note: atuin also binds Up / Ctrl-R; --keys will override it"))
 		}
 	}
+	if insertKey != "" {
+		fmt.Printf("  insert key: %s will open `histdx pick`\n", insertKey)
+	}
 
 	if !write {
 		apply := "histdx init --write"
@@ -504,6 +624,10 @@ func runInit(db *store.DB, args []string) {
 		if keys {
 			apply += " --keys"
 			printHint += " --keys"
+		}
+		if insertKey != "" {
+			apply += " --insert-key '" + insertKey + "'"
+			printHint += " --insert-key '" + insertKey + "'"
 		}
 		fmt.Printf("  apply:     %s\n", apply)
 		fmt.Printf("  dotfiles:  %s\n", printHint)
@@ -1091,7 +1215,7 @@ func runSnapshot(db *store.DB, args []string) {
 	if demo {
 		ix = analyze.Build(generateYear())
 	}
-	opts := tui.Options{Index: ix, Doctor: doctorNotes(db, ix), NoAnim: true}
+	opts := tui.Options{Index: ix, Doctor: doctorNotes(db, ix), NoAnim: true, Theme: themeMode}
 	if demo {
 		opts.Title = "histdx demo"
 		opts.Labels = demoLabels()

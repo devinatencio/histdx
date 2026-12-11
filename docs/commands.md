@@ -10,6 +10,7 @@ With no command, `histdx` opens the interactive timeline.
 
 | Flag | Effect |
 | --- | --- |
+| `--theme auto\|dark\|light\|mono` | one-off palette override; `auto` asks the terminal for its background and falls back to dark. Persist with `histdx theme`. |
 | `--no-anim` | disable the timeline reveal animation |
 | `--no-color` | disable colour (also `NO_COLOR=1`, `CLICOLOR=0`, `TERM=dumb`) |
 | `--agents` | include commands run by AI coding agents (hidden by default; also applies to guides) |
@@ -28,7 +29,7 @@ Opens the TUI. On an empty database it imports every source it can find first. O
 
 `b` opens saved guides; `b` in a day's session list saves the selected session as a new guide.
 
-### `histdx init [--write|--print|--remove]`
+### `histdx init [--write|--print|--remove] [--keys] [--insert-key KEY]`
 
 Installs the zsh capture hook.
 
@@ -39,18 +40,57 @@ Installs the zsh capture hook.
 | `--print` | print only the zsh block, for dotfiles |
 | `--remove` | remove the block (timestamped backup) |
 | `--keys` | also bind Up / Ctrl-R to the picker (zsh) |
+| `--insert-key '^X^P'` | also bind a separate picker key; does not change Up/Ctrl-R |
 
 Honours `$ZDOTDIR` for locating `.zshrc`. Warns if Atuin is already recording.
 
+### `histdx theme [auto|dark|light|mono]`
+
+Saves the default palette for future launches:
+
+```sh
+histdx theme light
+histdx theme dark
+histdx theme auto
+histdx theme mono
+```
+
+With no argument it prints the configured value, the effective value after
+flags/environment, and the config file path. `--theme` remains a one-off
+override; `HISTDX_THEME` overrides the saved file for the current environment.
+
+The file is JSON, mode `0600`:
+
+```json
+{
+  "theme": "light"
+}
+```
+
+Location is `os.UserConfigDir()/histdx/config.json` — on macOS
+`~/Library/Application Support/histdx/config.json`, on Linux
+`${XDG_CONFIG_HOME:-~/.config}/histdx/config.json`. `HISTDX_CONFIG_DIR`
+overrides the directory.
+
+Precedence:
+
+```text
+--theme  >  HISTDX_THEME  >  config.json  >  terminal auto-detect  >  dark
+```
+
+`NO_COLOR`, `CLICOLOR=0` and `TERM=dumb` still force mono.
+
 ### `histdx pick [--query TEXT]`
 
-A compact selector for shell widgets. The UI is drawn on `/dev/tty`; the chosen command is the **only** thing written to stdout, and cancelling exits 1. That makes it safe to bind from a shell:
+A compact selector for shell widgets. The UI is drawn on `/dev/tty`; the chosen command is the **only** thing written to stdout, and cancelling exits 1. Running it directly only prints the command — it does not modify the parent shell's prompt. To put the command on the line, bind the zsh widget described in **[Insert a command without running it](picker.md)**:
 
 ```sh
 cmd=$(histdx pick --query "$BUFFER") || return
 ```
 
 Typing filters (newest-first, identical commands collapsed), `↑`/`↓` move, `pgup`/`pgdn` page, `enter` selects, `esc` cancels, `ctrl+u` clears. `--query` seeds the search with the current shell buffer. histdx's own invocations are hidden, so selecting cannot accidentally launch the TUI.
+
+`histdx init --write --keys` installs the widget for Up/Ctrl-R. Atuin users, or anyone who wants a different key, should use the custom `^X^P` binding in **[Insert a command without running it](picker.md)** instead.
 
 ### `histdx import [--flat] [--file FILE]`
 
@@ -291,6 +331,8 @@ Print the version or usage.
 | `MCFLY_HISTORY_DB` | McFly database path |
 | `HISTDX_CAPTURE_MAX_BYTES` | spool rotation threshold (default 8 MB) |
 | `HISTDX_SHOW_AGENTS` | include AI-agent commands (`1`/`true`; same as `--agents`) |
+| `HISTDX_THEME` | `auto`, `dark`, `light` or `mono`; overrides `histdx theme` |
+| `HISTDX_CONFIG_DIR` | override the config directory |
 | `ZDOTDIR` | where `histdx init` looks for `.zshrc` |
 | `SHELL` | shell used by `histdx run` and detected by `histdx init` |
 | `NO_COLOR`, `CLICOLOR`, `TERM` | colour control |

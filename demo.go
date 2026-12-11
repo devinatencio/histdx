@@ -29,6 +29,7 @@ func runDemo(noAnim bool) {
 			"run `histdx doctor` to check how much you are keeping",
 		},
 		NoAnim: noAnim,
+		Theme:  themeMode,
 		Title:  "histdx demo",
 	})
 	p := tea.NewProgram(m)

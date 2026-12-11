@@ -53,7 +53,7 @@ func runPick(db *store.DB, args []string) {
 	}
 	defer tty.Close()
 
-	m := tui.NewPick(ix, query)
+	m := tui.NewPickTheme(ix, query, themeMode)
 	p := tea.NewProgram(m, tea.WithOutput(tty), tea.WithInput(tty))
 	if _, err := p.Run(); err != nil {
 		fatal("%v", err)

@@ -230,6 +230,7 @@ func TestZshBlockKeys(t *testing.T) {
 	for _, want := range []string{
 		"__histdx_pick",
 		`command histdx pick --query "$BUFFER"`,
+		"zle reset-prompt",
 		"bindkey '^[[A'",
 		"bindkey '^R'",
 		"/opt/histdx",
@@ -248,6 +249,55 @@ func TestZshBlockKeys(t *testing.T) {
 	}
 	if out, err := exec.Command(zsh, "-n", path).CombinedOutput(); err != nil {
 		t.Fatalf("zsh -n failed: %v\n%s", err, out)
+	}
+}
+
+func TestZshBlockInsertKey(t *testing.T) {
+	block := ZshBlockWithKey("/tmp/histdx", false, false, "^X^P", "/opt/histdx")
+	for _, want := range []string{
+		"__histdx_pick",
+		`bindkey '^X^P' __histdx_pick`,
+		"zle reset-prompt",
+	} {
+		if !strings.Contains(block, want) {
+			t.Fatalf("insert-key block missing %q", want)
+		}
+	}
+	for _, unwanted := range []string{"bindkey '^[[A'", `bindkey '^R'`} {
+		if strings.Contains(block, unwanted) {
+			t.Fatalf("insert-key block unexpectedly binds %q", unwanted)
+		}
+	}
+	zsh, err := exec.LookPath("zsh")
+	if err != nil {
+		t.Skip("zsh not available")
+	}
+	path := filepath.Join(t.TempDir(), "block.zsh")
+	if err := os.WriteFile(path, []byte(block), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command(zsh, "-n", path).CombinedOutput(); err != nil {
+		t.Fatalf("zsh -n failed: %v\n%s", err, out)
+	}
+
+	both := ZshBlockWithKey("/tmp/histdx", false, true, "^X^P", "/opt/histdx")
+	for _, want := range []string{`bindkey '^[[A'`, `bindkey '^R'`, `bindkey '^X^P'`} {
+		if !strings.Contains(both, want) {
+			t.Fatalf("combined block missing %q", want)
+		}
+	}
+}
+
+func TestValidInsertKey(t *testing.T) {
+	for _, key := range []string{"^X^P", "^X^R", "^[", "^?", "^[[A", "^R"} {
+		if !ValidInsertKey(key) {
+			t.Errorf("ValidInsertKey(%q) = false", key)
+		}
+	}
+	for _, key := range []string{"", "X^P", "^X P", "^X'; rm -rf /", "^X$P", "^X\nP"} {
+		if ValidInsertKey(key) {
+			t.Errorf("ValidInsertKey(%q) = true", key)
+		}
 	}
 }
 

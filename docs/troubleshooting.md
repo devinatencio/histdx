@@ -219,7 +219,7 @@ Success rates use **known** exit codes only. Flat history has none; the UI shows
 
 ## Colour or animation is wrong
 
-`--no-color` (or `NO_COLOR=1`) switches to glyphs; `--no-anim` disables the reveal. `TERM=dumb` also disables colour.
+`histdx theme light` is for a white/light terminal and saves the preference; `histdx theme dark` forces the default palette, and `histdx theme auto` (the default) asks the terminal for its background. `--theme` is a one-off override and `HISTDX_THEME` overrides the saved file for the current environment. `--no-color` (or `NO_COLOR=1`) switches to glyphs; `--no-anim` disables the reveal. `TERM=dumb` also disables colour.
 
 ## Limits
 

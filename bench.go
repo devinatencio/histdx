@@ -115,7 +115,7 @@ func runBench(args []string) {
 	}
 
 	fmt.Println("\n  render (120×40)")
-	m := tui.New(tui.Options{Index: ix, NoAnim: true, Title: "histdx bench"})
+	m := tui.New(tui.Options{Index: ix, NoAnim: true, Theme: themeMode, Title: "histdx bench"})
 	fmt.Printf("    %-12s %v\n", "timeline", bestOf(3, func() { _ = m.Snapshot(120, 40, "") }))
 	m.ShowStream()
 	fmt.Printf("    %-12s %v\n", "stream", bestOf(3, func() { _ = m.Snapshot(120, 40, "") }))

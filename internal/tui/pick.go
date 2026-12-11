@@ -14,18 +14,25 @@ import (
 // PickModel is a minimal command selector for the shell widget. The UI renders
 // to stderr; the chosen command is printed to stdout by the caller.
 type PickModel struct {
-	ix     *analyze.Index
-	th     *Theme
-	w, h   int
-	query  string
-	hits   []analyze.Hit
-	idx    int
-	chosen string
+	ix        *analyze.Index
+	th        *Theme
+	themeMode ThemeMode
+	themeDark bool
+	w, h      int
+	query     string
+	hits      []analyze.Hit
+	idx       int
+	chosen    string
 }
 
-// NewPick builds a picker, optionally seeded with the shell's current buffer.
+// NewPick builds a picker with automatic theme detection.
 func NewPick(ix *analyze.Index, query string) *PickModel {
-	m := &PickModel{ix: ix, th: NewTheme(noColor()), w: 100, h: 24}
+	return NewPickTheme(ix, query, ThemeAuto)
+}
+
+// NewPickTheme builds a picker with an explicit theme mode.
+func NewPickTheme(ix *analyze.Index, query string, mode ThemeMode) *PickModel {
+	m := &PickModel{ix: ix, th: NewTheme(mode, true), themeMode: mode, themeDark: true, w: 100, h: 24}
 	m.query = query
 	m.refresh()
 	return m
@@ -34,10 +41,21 @@ func NewPick(ix *analyze.Index, query string) *PickModel {
 // Result returns the selected command. ok is false when the user cancelled.
 func (m *PickModel) Result() (string, bool) { return m.chosen, m.chosen != "" }
 
-func (m *PickModel) Init() tea.Cmd { return nil }
+func (m *PickModel) Init() tea.Cmd {
+	if m.themeMode == ThemeAuto {
+		return requestBackground()
+	}
+	return nil
+}
 
 func (m *PickModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case tea.BackgroundColorMsg:
+		if m.themeMode == ThemeAuto {
+			m.themeDark = msg.IsDark()
+			m.th = NewTheme(m.themeMode, m.themeDark)
+		}
+		return m, nil
 	case tea.WindowSizeMsg:
 		if msg.Width > 0 {
 			m.w = msg.Width
