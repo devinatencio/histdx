@@ -302,3 +302,83 @@ func TestAtuinUUIDAndSoftDeletes(t *testing.T) {
 		t.Fatalf("cursor = %q", v)
 	}
 }
+
+func TestAtuinAgentRowsAreMarked(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "atuin.db")
+	adb, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer adb.Close()
+	if _, err := adb.Exec(`CREATE TABLE history (
+		id INTEGER PRIMARY KEY, timestamp INTEGER, duration INTEGER, exit INTEGER,
+		command TEXT, cwd TEXT, hostname TEXT, author TEXT, author_kind INTEGER)`); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().Unix()
+	ins := `INSERT INTO history (timestamp, duration, exit, command, cwd, hostname, author, author_kind)
+		VALUES (?, 1000000, 0, ?, '/tmp/a', 'mac', ?, ?)`
+	if _, err := adb.Exec(ins, now*1e9, "git status", "devin", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := adb.Exec(ins, (now+1)*1e9, "go test ./...", "opencode", 2); err != nil {
+		t.Fatal(err)
+	}
+	evs, _, _, err := parseAtuin(path, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(evs) != 2 || evs[0].Agent || !evs[1].Agent {
+		t.Fatalf("agent flags = %+v", evs)
+	}
+}
+
+func TestAtuinBackfillMarksExistingRows(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("HISTFILE", "")
+	t.Setenv("BASH_HISTORY", "")
+	t.Setenv("ATUIN_DB", filepath.Join(dir, "atuin.db"))
+	t.Setenv("MCFLY_HISTORY_DB", "")
+
+	adb, err := sql.Open("sqlite", filepath.Join(dir, "atuin.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer adb.Close()
+	if _, err := adb.Exec(`CREATE TABLE history (
+		id INTEGER PRIMARY KEY, timestamp INTEGER, duration INTEGER, exit INTEGER,
+		command TEXT, cwd TEXT, hostname TEXT, author TEXT, author_kind INTEGER)`); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().Unix()
+	if _, err := adb.Exec(`INSERT INTO history (timestamp, duration, exit, command, cwd, hostname, author, author_kind)
+		VALUES (?, 1000000, 0, 'go test ./...', '/tmp/a', 'mac', 'opencode', 2)`, now*1e9); err != nil {
+		t.Fatal(err)
+	}
+
+	db, err := store.Open(filepath.Join(dir, "histdx.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	// Simulate an old import: the Atuin row is present and its cursor is set,
+	// but the agent backfill marker is absent.
+	if _, err := db.Insert([]store.Event{{TS: now, Cmd: "go test ./...", CWD: "/tmp/a", Host: "mac", Source: "atuin"}}); err != nil {
+		t.Fatal(err)
+	}
+	_ = db.SetMeta(AtuinCursorKey, "1")
+	if !NeedsAgentBackfill(db) {
+		t.Fatal("backfill not requested")
+	}
+	if _, _, err := ImportAll(db, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := db.AgentCount(); n != 1 {
+		t.Fatalf("agent count after backfill = %d, want 1", n)
+	}
+	if n, _ := db.SourceCount("atuin"); n != 1 {
+		t.Fatalf("atuin rows after backfill = %d, want 1", n)
+	}
+}

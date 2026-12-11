@@ -47,6 +47,8 @@ histdx
 
 Using **Atuin** already? Do not run both recorders. Install Atuin, run `histdx init --remove`, and `histdx` will import Atuin's database instead — see **[Capture](docs/capture.md)**.
 
+Atuin also records commands run by AI coding agents. `histdx` imports them but tags them and hides them from the timeline, search and picker by default; start it with `--agents` (or `HISTDX_SHOW_AGENTS=1`) to include them.
+
 No hook and no Atuin also works: `histdx` imports `~/.zsh_history`, `~/.bash_history`, fish and mcfly. It just cannot know the directory or exit code of commands that were never recorded.
 
 ### Renamed from `hist`

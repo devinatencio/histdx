@@ -38,6 +38,18 @@ func validTS(ts int64) bool {
 // FingerprintKey stores the last state of the flat history sources.
 const FingerprintKey = "flat_fingerprint"
 
+// AgentBackfillKey marks the one-time Atuin reimport that tags agent commands.
+const AgentBackfillKey = "agent_backfill_v1"
+
+// NeedsAgentBackfill reports whether an existing Atuin import predates the
+// agent column and should be re-read so agent commands can be hidden.
+func NeedsAgentBackfill(db *store.DB) bool {
+	if v, _ := db.Meta(AgentBackfillKey); v == "done" {
+		return false
+	}
+	return firstExisting(atuinPaths()) != ""
+}
+
 // Fingerprint identifies the state of the flat files histdx imports. It is
 // cheap: a stat per source. Used to re-import only when something changed.
 func Fingerprint() string {
@@ -89,6 +101,14 @@ func ImportAll(db *store.DB, opts Options) ([]Result, int, error) {
 	cursor := int64(0)
 	if v, err := db.Meta(AtuinCursorKey); err == nil && v != "" {
 		cursor, _ = strconv.ParseInt(v, 10, 64)
+	}
+	// One-time upgrade: pre-agent-flag versions imported Atuin rows as ordinary
+	// user commands. Re-read Atuin so agent rows get marked and can be hidden.
+	backfill := NeedsAgentBackfill(db)
+	if backfill {
+		_, _ = db.DeleteSource("atuin")
+		_ = db.SetMeta(AtuinCursorKey, "")
+		cursor = 0
 	}
 	var atuinEvents []store.Event
 	var atuinMax int64
@@ -182,6 +202,9 @@ func ImportAll(db *store.DB, opts Options) ([]Result, int, error) {
 	_ = db.SetMeta(FingerprintKey, fingerprint)
 	if foundAtuin && atuinMax > cursor {
 		_ = db.SetMeta(AtuinCursorKey, strconv.FormatInt(atuinMax, 10))
+	}
+	if foundAtuin && backfill {
+		_ = db.SetMeta(AgentBackfillKey, "done")
 	}
 	return results, added, nil
 }
@@ -485,6 +508,38 @@ func tableColumns(db *sql.DB, table string) map[string]bool {
 	return cols
 }
 
+// atuinAgent decides whether an Atuin row was run by an AI coding agent.
+// Atuin 18 stores author_kind as 2 for agents and 1 for users; older rows only
+// have an author name, so fall back to the known agent names.
+func atuinAgent(kind any, author string) bool {
+	switch v := kind.(type) {
+	case int64:
+		return v == 2
+	case string:
+		return strings.EqualFold(v, "agent")
+	}
+	return isAgentAuthor(author)
+}
+
+var knownAgentAuthors = map[string]bool{
+	"amp": true, "claude-code": true, "codex": true, "copilot": true,
+	"grok": true, "hermes": true, "kiro": true, "omp": true,
+	"opencode": true, "pi": true, "vibe": true,
+}
+
+func isAgentAuthor(author string) bool {
+	if !knownAgentAuthors[strings.ToLower(author)] {
+		return false
+	}
+	// Atuin falls back to the login name when no author is declared. Do not
+	// mistake a user who happens to be called "pi" for the pi agent.
+	user := os.Getenv("USER")
+	if user == "" {
+		user = os.Getenv("USERNAME")
+	}
+	return !strings.EqualFold(author, user)
+}
+
 // AtuinCursorKey is the last atuin row id imported.
 const AtuinCursorKey = "atuin_cursor"
 
@@ -528,8 +583,9 @@ func parseAtuin(path string, sinceID int64) ([]store.Event, int, int64, error) {
 		_ = db.QueryRow(`SELECT COALESCE(MAX(rowid), 0) FROM history`).Scan(&maxID)
 	}
 
-	q := fmt.Sprintf(`SELECT %s, %s, %s, %s, %s, %s, %s FROM history`,
-		idExpr, get("timestamp"), get("duration"), get("exit"), get("command"), get("cwd"), get("hostname"))
+	q := fmt.Sprintf(`SELECT %s, %s, %s, %s, %s, %s, %s, %s, %s FROM history`,
+		idExpr, get("timestamp"), get("duration"), get("exit"), get("command"),
+		get("cwd"), get("hostname"), get("author_kind"), get("author"))
 	var where []string
 	var args []any
 	if cols["deleted_at"] {
@@ -556,7 +612,9 @@ func parseAtuin(path string, sinceID int64) ([]store.Event, int, int64, error) {
 		var exit int
 		var cmd string
 		var cwd, host sql.NullString
-		if err := rows.Scan(&id, &ts, &dur, &exit, &cmd, &cwd, &host); err != nil {
+		var kind any
+		var author sql.NullString
+		if err := rows.Scan(&id, &ts, &dur, &exit, &cmd, &cwd, &host, &kind, &author); err != nil {
 			return out, read, maxID, err
 		}
 		read++
@@ -568,6 +626,7 @@ func parseAtuin(path string, sinceID int64) ([]store.Event, int, int64, error) {
 			DurationMS: normDur(dur),
 			Source:     "atuin",
 			Host:       host.String,
+			Agent:      atuinAgent(kind, author.String),
 		})
 	}
 	return out, read, maxID, rows.Err()

@@ -148,3 +148,32 @@ func TestIngestHookSkipsAtuin(t *testing.T) {
 		t.Fatalf("hook rows = %d, want 0", n)
 	}
 }
+
+func TestAgentEventsAreStoredButHidden(t *testing.T) {
+	db, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	now := time.Now().Unix()
+	if _, err := db.Insert([]Event{
+		{TS: now, Cmd: "git status", CWD: "/me", Source: "atuin"},
+		{TS: now + 1, Cmd: "go test ./...", CWD: "/me", Source: "atuin", Agent: true},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	all, err := db.Load()
+	if err != nil || len(all) != 2 {
+		t.Fatalf("Load = %d events, %v", len(all), err)
+	}
+	if !all[1].Agent {
+		t.Fatal("agent flag was not persisted")
+	}
+	user, err := db.LoadUser()
+	if err != nil || len(user) != 1 || user[0].Cmd != "git status" {
+		t.Fatalf("LoadUser = %+v, %v", user, err)
+	}
+	if n, _ := db.AgentCount(); n != 1 {
+		t.Fatalf("AgentCount = %d, want 1", n)
+	}
+}

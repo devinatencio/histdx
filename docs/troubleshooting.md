@@ -99,6 +99,20 @@ bind -x '"\C-r": __histdx_pick'
 
 Up arrow binding in bash depends on the terminal's escape sequences and is not installed for you.
 
+## A command is in history that I didn't want recorded
+
+Prefix it with a space. Atuin treats a leading space as a one-off exclusion, and the histdx hook ignores such commands too. For zsh's own history file, add:
+
+```zsh
+setopt HIST_IGNORE_SPACE
+```
+
+Already recorded? Atuin can delete matching entries with `atuin search --delete 'the command'`.
+
+## Agent commands are in my timeline
+
+histdx imports Atuin's AI-agent rows but hides them by default, so the timeline, search and picker stay yours. `histdx --agents` (or `HISTDX_SHOW_AGENTS=1`) includes them; `histdx export` always does. To stop Atuin recording agent commands at all, run `atuin setup --only --no-agent-history`; re-enable with `atuin setup --only --agent-history --agents opencode`.
+
 ## The timeline is bars, not a calendar
 
 Under 56 days of data, a calendar would be almost entirely empty, so histdx uses a full-width daily pulse. The calendar appears once the span justifies it.

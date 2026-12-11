@@ -31,6 +31,7 @@ type exportEvent struct {
 	Host       string `json:"host,omitempty"`
 	Source     string `json:"source"`
 	Redacted   bool   `json:"redacted,omitempty"`
+	Agent      bool   `json:"agent,omitempty"`
 }
 
 type exportLabel struct {
@@ -73,6 +74,7 @@ func exportTo(db *store.DB, w io.Writer) (exportCounts, error) {
 			Host:       e.Host,
 			Source:     e.Source,
 			Redacted:   e.Redacted,
+			Agent:      e.Agent,
 		}); err != nil {
 			return c, err
 		}
@@ -174,6 +176,7 @@ func importFrom(db *store.DB, r io.Reader) (exportCounts, int, error) {
 				Host:       er.Host,
 				Source:     src,
 				Redacted:   er.Redacted || changed,
+				Agent:      er.Agent,
 			})
 			if len(batch) >= 1000 {
 				if err := flush(); err != nil {

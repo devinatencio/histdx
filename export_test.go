@@ -116,3 +116,35 @@ func TestImportSkipsGarbageAndRedacts(t *testing.T) {
 		t.Fatalf("import did not redact: %+v", evs)
 	}
 }
+
+func TestExportPreservesAgentFlag(t *testing.T) {
+	src, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	if _, err := src.Insert([]store.Event{{
+		TS: 1795304618, Cmd: "go test ./...", CWD: "/tmp/a", Source: "atuin", Agent: true,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if _, err := exportTo(src, &buf); err != nil {
+		t.Fatal(err)
+	}
+	dst, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dst.Close()
+	if _, _, err := importFrom(dst, bytes.NewReader(buf.Bytes())); err != nil {
+		t.Fatal(err)
+	}
+	all, _ := dst.Load()
+	if len(all) != 1 || !all[0].Agent {
+		t.Fatalf("agent flag lost: %+v", all)
+	}
+	if user, _ := dst.LoadUser(); len(user) != 0 {
+		t.Fatalf("agent event appears in LoadUser: %+v", user)
+	}
+}

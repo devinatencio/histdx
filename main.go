@@ -21,7 +21,7 @@ import (
 	"histdx/internal/tui"
 )
 
-const version = "0.16.0"
+const version = "0.17.0"
 
 func main() {
 	args, noAnim := parseFlags(os.Args[1:])
@@ -89,6 +89,8 @@ func parseFlags(args []string) ([]string, bool) {
 			noAnim = true
 		case "--no-color":
 			os.Setenv("NO_COLOR", "1")
+		case "--agents":
+			os.Setenv("HISTDX_SHOW_AGENTS", "1")
 		case "--version":
 			fmt.Println("histdx", version)
 			os.Exit(0)
@@ -110,6 +112,7 @@ func usage() {
 
 usage:
   histdx              open the timeline
+  histdx --agents     include commands run by AI coding agents (hidden by default)
   histdx init         install the zsh capture hook (exit code, cwd, duration)
   histdx import       import history from zsh, bash, fish, atuin or mcfly
   histdx import --file history.jsonl   merge a histdx export
@@ -217,7 +220,8 @@ func importAndReport(db *store.DB, forceFlat bool) error {
 	}
 	// Ingest after the flat files: hook events replace flat duplicates.
 	hookN := ingestCapture(db)
-	printImport(results, added, before == 0, hookN, skip)
+	agentN, _ := db.AgentCount()
+	printImport(results, added, before == 0, hookN, skip, agentN)
 	return nil
 }
 
@@ -246,6 +250,12 @@ func ingestCapture(db *store.DB) int {
 // import. Without this, a hunt through ~/.zsh_history would only see commands
 // from the previous `histdx import`. Costs one stat per source when nothing moved.
 func refreshFlat(db *store.DB) {
+	// A database imported before agent commands were marked needs one Atuin
+	// re-read even when the source fingerprint has not moved.
+	if sources.NeedsAgentBackfill(db) {
+		_, _, _ = sources.ImportAll(db, sources.Options{SkipFlat: skipFlatImports(db)})
+		return
+	}
 	if skipFlatImports(db) {
 		return
 	}
@@ -259,7 +269,7 @@ func refreshFlat(db *store.DB) {
 	_, _, _ = sources.ImportAll(db, sources.Options{})
 }
 
-func printImport(results []sources.Result, added int, firstRun bool, hookN int, skippedFlat bool) {
+func printImport(results []sources.Result, added int, firstRun bool, hookN int, skippedFlat bool, agentN int) {
 	fmt.Printf("%s\n", bold("sources"))
 	found := false
 	for _, r := range results {
@@ -282,6 +292,9 @@ func printImport(results []sources.Result, added int, firstRun bool, hookN int, 
 	}
 	if skippedFlat {
 		fmt.Println("  " + dim("flat history skipped — capture hook is active (use `histdx import --flat` to merge)"))
+	}
+	if agentN > 0 && !showAgents() {
+		fmt.Printf("  %-7s %s\n", "agents", dim(fmt.Sprintf("%d hidden — launch with --agents to show", agentN)))
 	}
 	if !found && added == 0 && !skippedFlat {
 		fmt.Println("  no readable history files found")
@@ -498,6 +511,9 @@ func runDoctor(db *store.DB) {
 		if n, ok := srcs[s]; ok {
 			fmt.Printf("  %-12s %s\n", "source", fmt.Sprintf("%s (%d)", s, n))
 		}
+	}
+	if agentN, _ := db.AgentCount(); agentN > 0 {
+		fmt.Printf("  %-12s %d hidden (AI agents; --agents to show)\n", "agents", agentN)
 	}
 	if ix.Redacted > 0 {
 		fmt.Printf("  %-12s %d commands (tokens, passwords, keys)\n", "scrubbed", ix.Redacted)
@@ -1048,11 +1064,26 @@ func runSnapshot(db *store.DB, args []string) {
 // ---------------------------------------------------------------- helpers
 
 func loadIndex(db *store.DB) (*analyze.Index, error) {
-	evs, err := db.Load()
+	load := db.LoadUser
+	if showAgents() {
+		load = db.Load
+	}
+	evs, err := load()
 	if err != nil {
 		return nil, err
 	}
 	return analyze.Build(evs), nil
+}
+
+// showAgents reports whether commands run by AI coding agents should appear.
+// They are stored (so they can be exported and inspected on demand) but hidden
+// from the timeline, search and picker by default.
+func showAgents() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("HISTDX_SHOW_AGENTS"))) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
 }
 
 // doctorNotes is the short version shown inside the TUI.
@@ -1062,6 +1093,9 @@ func doctorNotes(db *store.DB, ix *analyze.Index) []string {
 	if len(ix.Events) > 0 {
 		out = append(out, fmt.Sprintf("%d commands across %d days, starting %s",
 			len(ix.Events), ix.ActiveDays(), ix.First.Format("Jan 2, 2006")))
+	}
+	if n, _ := db.AgentCount(); n > 0 && !showAgents() {
+		out = append(out, fmt.Sprintf("%d agent commands hidden — launch with --agents to show", n))
 	}
 	if z.fileSize > 0 && z.fileSize < 50000 {
 		name := "SAVEHIST"

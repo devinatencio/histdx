@@ -12,6 +12,7 @@ With no command, `histdx` opens the interactive timeline.
 | --- | --- |
 | `--no-anim` | disable the timeline reveal animation |
 | `--no-color` | disable colour (also `NO_COLOR=1`, `CLICOLOR=0`, `TERM=dumb`) |
+| `--agents` | include commands run by AI coding agents (hidden by default) |
 | `--version` | print the version |
 | `-h`, `--help` | usage |
 
@@ -194,6 +195,7 @@ Print the version or usage.
 | `ATUIN_DB` | Atuin database path |
 | `MCFLY_HISTORY_DB` | McFly database path |
 | `HISTDX_CAPTURE_MAX_BYTES` | spool rotation threshold (default 8 MB) |
+| `HISTDX_SHOW_AGENTS` | include AI-agent commands (`1`/`true`; same as `--agents`) |
 | `ZDOTDIR` | where `histdx init` looks for `.zshrc` |
 | `SHELL` | shell used by `histdx run` and detected by `histdx init` |
 | `NO_COLOR`, `CLICOLOR`, `TERM` | colour control |

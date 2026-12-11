@@ -82,6 +82,8 @@ Imports are **incremental by SQLite rowid**: Atuin 18 uses UUID primary keys, so
 
 When Atuin is present it is **canonical**: importing it removes flat-file and hook copies of the same command within two seconds. The hook also refuses to add a command Atuin already recorded, so switching recorders does not double your history.
 
+Atuin 18 also captures commands run by AI coding agents, tagged with the agent's name. histdx stores them (so `export` keeps them) but marks them as agent events and hides them from the timeline, search and picker by default. Use `histdx --agents` or `HISTDX_SHOW_AGENTS=1` to include them. `histdx doctor` reports how many are hidden.
+
 ### Switching to Atuin
 
 Pick one recorder. Running both duplicates every command; `histdx doctor` warns.

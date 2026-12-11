@@ -25,6 +25,7 @@ type Event struct {
 	Host       string
 	Source     string
 	Redacted   bool
+	Agent      bool // recorded by an AI coding agent, not the user
 }
 
 // Time returns the event time in local time.
@@ -177,14 +178,17 @@ func Open(path string) (*DB, error) {
 		h.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
+	if err := ensureColumn(h, "events", "agent", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+		h.Close()
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
 	if path != ":memory:" {
 		_ = os.Chmod(path, 0o600)
 	}
 	return &DB{sql: h, Path: path}, nil
 }
 
-const schema = `
-CREATE TABLE IF NOT EXISTS events (
+const schema = `CREATE TABLE IF NOT EXISTS events (
   id          INTEGER PRIMARY KEY,
   ts          INTEGER NOT NULL,
   cmd         TEXT    NOT NULL,
@@ -194,6 +198,7 @@ CREATE TABLE IF NOT EXISTS events (
   host        TEXT    NOT NULL DEFAULT '',
   source      TEXT    NOT NULL DEFAULT '',
   redacted    INTEGER NOT NULL DEFAULT 0,
+  agent       INTEGER NOT NULL DEFAULT 0,
   dedupe      TEXT    NOT NULL UNIQUE
 );
 CREATE INDEX IF NOT EXISTS idx_events_ts ON events(ts);
@@ -213,6 +218,37 @@ CREATE TABLE IF NOT EXISTS meta (
   value TEXT NOT NULL
 );
 `
+
+// ensureColumn adds a column to an existing table. New databases already have
+// it from schema; this upgrades databases created by older versions.
+func ensureColumn(db *sql.DB, table, column, decl string) error {
+	rows, err := db.Query(`PRAGMA table_info(` + table + `)`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	found := false
+	for rows.Next() {
+		var cid int
+		var name, typ string
+		var notnull, pk int
+		var dflt any
+		if err := rows.Scan(&cid, &name, &typ, &notnull, &dflt, &pk); err != nil {
+			return err
+		}
+		if name == column {
+			found = true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if found {
+		return nil
+	}
+	_, err = db.Exec(`ALTER TABLE ` + table + ` ADD COLUMN ` + column + ` ` + decl)
+	return err
+}
 
 // Label is a user-curated name for a command family.
 type Label struct {
@@ -432,8 +468,8 @@ func (d *DB) Insert(events []Event) (int, error) {
 	}
 	defer tx.Rollback()
 	stmt, err := tx.Prepare(`INSERT OR IGNORE INTO events
-		(ts, cmd, cwd, exit, duration_ms, host, source, redacted, dedupe)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+		(ts, cmd, cwd, exit, duration_ms, host, source, redacted, agent, dedupe)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 	if err != nil {
 		return 0, err
 	}
@@ -441,7 +477,7 @@ func (d *DB) Insert(events []Event) (int, error) {
 	n := 0
 	for _, e := range events {
 		key := dedupeKey(e)
-		res, err := stmt.Exec(e.TS, e.Cmd, e.CWD, e.Exit, e.DurationMS, e.Host, e.Source, boolInt(e.Redacted), key)
+		res, err := stmt.Exec(e.TS, e.Cmd, e.CWD, e.Exit, e.DurationMS, e.Host, e.Source, boolInt(e.Redacted), boolInt(e.Agent), key)
 		if err != nil {
 			return n, err
 		}
@@ -465,9 +501,21 @@ func dedupeKey(e Event) string {
 }
 
 // Load returns every event ordered by time.
-func (d *DB) Load() ([]Event, error) {
-	rows, err := d.sql.Query(`SELECT id, ts, cmd, cwd, exit, duration_ms, host, source, redacted
-		FROM events ORDER BY ts, id`)
+func (d *DB) Load() ([]Event, error) { return d.load(true) }
+
+// LoadUser returns the user's own events, excluding commands recorded by AI
+// coding agents. Agent commands stay in the database so they can be shown on
+// demand, but they are not part of the user's timeline.
+func (d *DB) LoadUser() ([]Event, error) { return d.load(false) }
+
+func (d *DB) load(includeAgents bool) ([]Event, error) {
+	q := `SELECT id, ts, cmd, cwd, exit, duration_ms, host, source, redacted, agent
+		FROM events`
+	if !includeAgents {
+		q += ` WHERE agent = 0`
+	}
+	q += ` ORDER BY ts, id`
+	rows, err := d.sql.Query(q)
 	if err != nil {
 		return nil, err
 	}
@@ -475,14 +523,33 @@ func (d *DB) Load() ([]Event, error) {
 	var out []Event
 	for rows.Next() {
 		var e Event
-		var red int
-		if err := rows.Scan(&e.ID, &e.TS, &e.Cmd, &e.CWD, &e.Exit, &e.DurationMS, &e.Host, &e.Source, &red); err != nil {
+		var red, agent int
+		if err := rows.Scan(&e.ID, &e.TS, &e.Cmd, &e.CWD, &e.Exit, &e.DurationMS, &e.Host, &e.Source, &red, &agent); err != nil {
 			return nil, err
 		}
 		e.Redacted = red == 1
+		e.Agent = agent == 1
 		out = append(out, e)
 	}
 	return out, rows.Err()
+}
+
+// AgentCount returns how many stored events were recorded by AI agents.
+func (d *DB) AgentCount() (int, error) {
+	var n int
+	err := d.sql.QueryRow(`SELECT COUNT(*) FROM events WHERE agent = 1`).Scan(&n)
+	return n, err
+}
+
+// DeleteSource removes every event from one source and returns the count.
+// Atuin is reimported after a schema upgrade to mark agent commands.
+func (d *DB) DeleteSource(source string) (int, error) {
+	res, err := d.sql.Exec(`DELETE FROM events WHERE source = ?`, source)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	return int(n), nil
 }
 
 // Count returns the number of stored events.
