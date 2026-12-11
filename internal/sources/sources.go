@@ -123,12 +123,20 @@ func ImportAll(db *store.DB, opts Options) ([]Result, int, error) {
 	skipFiles := foundAtuin || opts.SkipFlat
 	if p := histPath("HISTFILE", ".zsh_history"); p != "" && !skipFiles {
 		ev, n, err := parseZsh(p)
-		results = append(results, Result{Name: "zsh", Path: p, Read: n, Kept: len(ev), Err: err})
+		r := Result{Name: "zsh", Path: p, Read: n, Kept: len(ev), Err: err}
+		if err == nil && len(ev) == 0 {
+			r.Notes = "no timestamps — enable EXTENDED_HISTORY"
+		}
+		results = append(results, r)
 		all = append(all, ev...)
 	}
 	if p := histPath("BASH_HISTORY", ".bash_history"); p != "" && !skipFiles {
 		ev, n, err := parseBash(p)
-		results = append(results, Result{Name: "bash", Path: p, Read: n, Kept: len(ev), Err: err})
+		r := Result{Name: "bash", Path: p, Read: n, Kept: len(ev), Err: err}
+		if err == nil && len(ev) == 0 && n > 0 {
+			r.Notes = "no timestamps — add HISTTIMEFORMAT='%s' (new commands only)"
+		}
+		results = append(results, r)
 		all = append(all, ev...)
 	}
 	if p := fishPath(); p != "" && !skipFiles {
@@ -333,10 +341,13 @@ func parseBash(path string) ([]store.Event, int, error) {
 			ts, _ = strconv.ParseInt(m[1], 10, 64)
 			continue
 		}
-		if line == "" || ts == 0 {
+		if line == "" {
 			continue
 		}
 		read++
+		if ts == 0 {
+			continue
+		}
 		if e, ok := mkEvent(ts, line, "", -1, -1, "bash", ""); ok {
 			out = append(out, e)
 		}

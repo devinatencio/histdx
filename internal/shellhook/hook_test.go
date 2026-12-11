@@ -16,7 +16,7 @@ func TestZshBlockIsParseable(t *testing.T) {
 		t.Skip("zsh not available")
 	}
 	path := filepath.Join(t.TempDir(), "block.zsh")
-	if err := os.WriteFile(path, []byte(ZshBlock("/tmp/hist", true)), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(ZshBlock("/tmp/hist", true, false, "hist")), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if out, err := exec.Command(zsh, "-n", path).CombinedOutput(); err != nil {
@@ -30,7 +30,7 @@ func TestInstallIsIdempotentAndPreservesUserConfig(t *testing.T) {
 	if err := os.WriteFile(rc, []byte("export FOO=1\nalias gs='git status'\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	block := ZshBlock(dir, true)
+	block := ZshBlock(dir, true, false, "hist")
 
 	backup, err := Install(rc, block)
 	if err != nil {
@@ -80,7 +80,7 @@ func TestInstallIsIdempotentAndPreservesUserConfig(t *testing.T) {
 
 func TestInstallCreatesMissingFile(t *testing.T) {
 	rc := filepath.Join(t.TempDir(), ".zshrc")
-	if _, err := Install(rc, ZshBlock("/tmp/hist", false)); err != nil {
+	if _, err := Install(rc, ZshBlock("/tmp/hist", false, false, "hist")); err != nil {
 		t.Fatal(err)
 	}
 	if !Installed(rc) {
@@ -102,7 +102,7 @@ func TestZshHookCaptures(t *testing.T) {
 		t.Fatal(err)
 	}
 	blockFile := filepath.Join(dir, "block.zsh")
-	if err := os.WriteFile(blockFile, []byte(ZshBlock(dir, false)), 0o600); err != nil {
+	if err := os.WriteFile(blockFile, []byte(ZshBlock(dir, false, false, "hist")), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -175,4 +175,54 @@ func TestDetectReturnsSomething(t *testing.T) {
 
 func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+func TestDetectFallsBackToBash(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("SHELL", "")
+	t.Setenv("ZDOTDIR", "")
+	if err := os.WriteFile(filepath.Join(home, ".bashrc"), []byte("HISTSIZE=1000\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sh := Detect()
+	if sh.Name != "bash" {
+		t.Fatalf("name = %q, want bash", sh.Name)
+	}
+	if !strings.HasSuffix(sh.RC, ".bashrc") {
+		t.Fatalf("rc = %q", sh.RC)
+	}
+}
+
+func TestZshBlockKeys(t *testing.T) {
+	block := ZshBlock("/tmp/hist", false, true, "/opt/hist")
+	for _, want := range []string{
+		"__hist_pick",
+		`command hist pick --query "$BUFFER"`,
+		"bindkey '^[[A'",
+		"bindkey '^R'",
+		"/opt/hist",
+	} {
+		if !strings.Contains(block, want) {
+			t.Fatalf("key block missing %q", want)
+		}
+	}
+	zsh, err := exec.LookPath("zsh")
+	if err != nil {
+		t.Skip("zsh not available")
+	}
+	path := filepath.Join(t.TempDir(), "block.zsh")
+	if err := os.WriteFile(path, []byte(block), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command(zsh, "-n", path).CombinedOutput(); err != nil {
+		t.Fatalf("zsh -n failed: %v\n%s", err, out)
+	}
+}
+
+func TestZshBlockWithoutKeys(t *testing.T) {
+	block := ZshBlock("/tmp/hist", false, false, "hist")
+	if strings.Contains(block, "__hist_pick") {
+		t.Fatal("keys installed without --keys")
+	}
 }

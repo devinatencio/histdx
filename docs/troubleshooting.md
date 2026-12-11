@@ -59,6 +59,39 @@ A command launched by `hist run` or the TUI **is** recorded, as source `hist`, w
 - bash history needs timestamps (`HISTTIMEFORMAT='%s'`) to appear on a timeline.
 - `hist doctor` shows what it detected.
 
+## Bash imported nothing
+
+`hist import` reports `bash  N parsed  0 kept` with a note. Bash only writes timestamps when `HISTTIMEFORMAT` is set **before** the commands run:
+
+```bash
+# ~/.bashrc
+HISTTIMEFORMAT='%s'
+HISTSIZE=200000
+HISTFILESIZE=200000
+shopt -s histappend
+```
+
+Only new commands gain timestamps; existing lines cannot be placed on a timeline. `hist doctor` reports the same and prints these lines. For cwd, exit codes and durations on bash, use Atuin.
+
+## Up arrow doesn't open the picker
+
+- It is opt-in: install with `hist init --write --keys`, then open a new shell.
+- The block embeds the binary's absolute path. If you moved `hist`, re-run `hist init --write --keys`, or set `HIST_BIN=/path/to/hist`.
+- It binds Up and Ctrl-R. Atuin or fzf may bind the same keys; keep one.
+- On bash there is no hook installer. Bind Ctrl-R manually:
+
+```bash
+__hist_pick() {
+  local cmd
+  cmd=$(command hist pick --query "$READLINE_LINE") || return
+  READLINE_LINE=$cmd
+  READLINE_POINT=${#READLINE_LINE}
+}
+bind -x '"\C-r": __hist_pick'
+```
+
+Up arrow binding in bash depends on the terminal's escape sequences and is not installed for you.
+
 ## The timeline is bars, not a calendar
 
 Under 56 days of data, a calendar would be almost entirely empty, so hist uses a full-width daily pulse. The calendar appears once the span justifies it.

@@ -41,6 +41,8 @@ What it does:
 
 `hist init` is idempotent: re-running replaces the block instead of stacking it. The previous rc file is at `~/.zshrc.hist.bak`; `--remove` writes a timestamped backup.
 
+Add `--keys` to also bind Up and Ctrl-R to `hist pick`. The widget embeds the absolute path of the binary (override with `HIST_BIN`), so it works without `PATH` setup. It overrides the shell's default Up/Ctrl-R; do not combine it with Atuin's own keybindings.
+
 ### Spool format
 
 `$DATA_DIR/capture.log`, one line per command:
@@ -101,8 +103,8 @@ Without Atuin and without the hook, hist re-imports changed flat files and shows
 
 ## Bash and fish
 
-- **bash**: timestamps exist only if you set `HISTTIMEFORMAT='%s'`. Without that, bash history has no times and cannot be placed on a timeline.
-- **fish**: timestamps are recorded by default; cwd and exit codes are not.
+- **bash**: timestamps exist only if `HISTTIMEFORMAT='%s'` was set **before** the commands ran. Without it, import reports `N parsed, 0 kept` and says why; those lines cannot be placed on a timeline. Capture (cwd, exit code, duration) comes from Atuin. `hist doctor` reads `.bashrc`, `.bash_profile` and `.profile` for `HISTSIZE`, `HISTFILESIZE`, `shopt -s histappend` and `HISTTIMEFORMAT`, and prints the exact fixes.
+- **fish**: timestamps are recorded by default; cwd and exit codes are not. Use Atuin for context.
 - The `hist init` hook currently supports **zsh only**. Bash needs a `DEBUG` trap and fish needs a non-forking clock; both are future work. Atuin covers them today.
 
 ## Privacy

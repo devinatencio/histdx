@@ -694,23 +694,30 @@ func (m *Model) runSearch() {
 // unless the user asked for every occurrence. A wall of `docker ps` is not
 // search results, it is noise.
 func (m *Model) rebuildHits() {
-	m.hitN = map[int64]int{}
 	if m.showAll {
+		m.hitN = map[int64]int{}
 		m.hits = m.rawHits
 		return
 	}
+	m.hits, m.hitN = collapseHits(m.rawHits)
+}
+
+// collapseHits folds identical commands into one row and counts the copies.
+// The first occurrence wins, which is the newest because search is newest-first.
+func collapseHits(hits []analyze.Hit) ([]analyze.Hit, map[int64]int) {
+	counts := map[int64]int{}
 	seen := map[string]int{}
-	out := make([]analyze.Hit, 0, len(m.rawHits))
-	for _, h := range m.rawHits {
+	out := make([]analyze.Hit, 0, len(hits))
+	for _, h := range hits {
 		key := analyze.CmdKey(h.Ev.Cmd)
 		if idx, ok := seen[key]; ok {
-			m.hitN[out[idx].Ev.ID]++
+			counts[out[idx].Ev.ID]++
 			continue
 		}
 		seen[key] = len(out)
 		out = append(out, h)
 	}
-	m.hits = out
+	return out, counts
 }
 
 func (m *Model) moveCursor(d int) {

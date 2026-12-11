@@ -43,6 +43,10 @@ func Detect() Shell {
 	if _, err := os.Stat(zshrc); err == nil {
 		return Shell{Name: "zsh", RC: zshrc, Supported: true}
 	}
+	bashrc := filepath.Join(home, ".bashrc")
+	if _, err := os.Stat(bashrc); err == nil {
+		return Shell{Name: "bash", RC: bashrc}
+	}
 	return Shell{Name: name, RC: ""}
 }
 
@@ -56,14 +60,38 @@ func Installed(rc string) bool {
 }
 
 // ZshBlock returns the rc snippet. dataDir is the fallback when HIST_DATA_DIR
-// is unset at shell startup.
-func ZshBlock(dataDir string, includeHistory bool) string {
+// is unset at shell startup. includeKeys adds the Up/Ctrl-R picker bindings,
+// using bin (the hist executable path) so it works without PATH setup.
+func ZshBlock(dataDir string, includeHistory, includeKeys bool, bin string) string {
 	history := ""
 	if includeHistory {
 		history = `# hist: raise the caps that silently truncate your history.
 HISTSIZE=200000
 SAVEHIST=200000
 setopt EXTENDED_HISTORY INC_APPEND_HISTORY SHARE_HISTORY
+`
+	}
+	keys := ""
+	if includeKeys {
+		keys = `
+# hist: Up / Ctrl-R open the command picker. Installed with --keys.
+typeset -g __hist_bin="${HIST_BIN:-__HIST_BIN__}"
+__hist_pick() {
+  local __hist_cmd
+  if [[ -x $__hist_bin ]]; then
+    __hist_cmd=$("$__hist_bin" pick --query "$BUFFER") || return
+  else
+    (( $+commands[hist] )) || return
+    __hist_cmd=$(command hist pick --query "$BUFFER") || return
+  fi
+  [[ -n $__hist_cmd ]] || return
+  BUFFER=$__hist_cmd
+  CURSOR=${#BUFFER}
+}
+zle -N __hist_pick
+bindkey '^[[A' __hist_pick
+bindkey '^[OA' __hist_pick
+bindkey '^R' __hist_pick
 `
 	}
 	block := `# >>> hist capture >>>
@@ -113,8 +141,10 @@ __hist_precmd() {
 autoload -Uz add-zsh-hook
 add-zsh-hook preexec __hist_preexec
 add-zsh-hook precmd __hist_precmd
-# <<< hist capture <<<`
-	return strings.ReplaceAll(block, "__DATA_DIR__", dataDir)
+` + keys + `# <<< hist capture <<<`
+	block = strings.ReplaceAll(block, "__DATA_DIR__", dataDir)
+	block = strings.ReplaceAll(block, "__HIST_BIN__", bin)
+	return block
 }
 
 // Install writes block into rc, replacing any previous hist block. It backs up

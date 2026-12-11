@@ -27,7 +27,7 @@ On an empty database `hist` looks for, in order:
 
 - Atuin's `history.db` (richest: cwd, exit, duration)
 - `~/.zsh_history` (or `$HISTFILE`)
-- `~/.bash_history` (timestamps only if `HISTTIMEFORMAT` was set)
+- `~/.bash_history` (usable only if `HISTTIMEFORMAT` was set when the commands ran; see [Bash](troubleshooting.md#bash-imported-nothing))
 - fish's `history` file
 - McFly's `history.db`
 
@@ -59,6 +59,14 @@ hist init --write    # back up ~/.zshrc, then install
 ```
 
 Open a new terminal (or `source ~/.zshrc`), run a command, then `hist`. New commands now carry cwd, exit code and duration. `hist init --remove` takes it back out. `hist init --print` prints the block for a dotfiles repo.
+
+**Optional: Up-arrow search.** `hist init --write --keys` also binds Up and Ctrl-R to `hist pick`:
+
+```zsh
+# press Up, type, Enter inserts the selected command; Enter again runs it
+```
+
+It replaces the shell's normal Up/Ctrl-R and overrides Atuin's bindings if both are installed. The block embeds the absolute path of the `hist` binary, so it works even when `hist` is not on `PATH`; set `HIST_BIN` to override.
 
 Details, including what it does to `SAVEHIST` and how the spool rotates: **[Capture](capture.md)**.
 

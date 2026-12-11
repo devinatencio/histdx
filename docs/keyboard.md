@@ -151,6 +151,18 @@ While typing a value: `enter` commits, `esc` cancels, `←` `→` move the curso
 
 `esc`, `q`, `?`, `enter` or `space` closes.
 
+## Shell picker (`hist pick`, Up / Ctrl-R)
+
+| Key | Action |
+| --- | --- |
+| type | filter; identical commands are collapsed |
+| `↑` `↓` / `ctrl+k` `ctrl+j` | move |
+| `enter` | insert the selected command into the shell line |
+| `backspace` / `ctrl+u` | edit / clear the query |
+| `esc` / `ctrl+c` | cancel, leaving the line untouched |
+
+`enter` only inserts; press `enter` again in the shell to execute.
+
 ## Global
 
 | Flag / env | Effect |

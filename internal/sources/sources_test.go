@@ -214,3 +214,22 @@ func TestAtuinIncrementalImport(t *testing.T) {
 		t.Fatalf("after reset added=%d err=%v", added, err)
 	}
 }
+
+func TestParseBashCountsUntimedLines(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "bash_history")
+	body := "git status\nls -la\n\n#1795304618\ndocker ps\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	evs, read, err := parseBash(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if read != 3 {
+		t.Fatalf("read = %d, want 3 command lines", read)
+	}
+	if len(evs) != 1 || evs[0].Cmd != "docker ps" {
+		t.Fatalf("kept = %+v, want only the timed command", evs)
+	}
+}

@@ -21,7 +21,7 @@ import (
 	"hist/internal/tui"
 )
 
-const version = "0.11.0"
+const version = "0.13.0"
 
 func main() {
 	args, noAnim := parseFlags(os.Args[1:])
@@ -51,6 +51,8 @@ func main() {
 		runLabel(db, args[1:])
 	case "run":
 		runRun(db, args[1:])
+	case "pick":
+		runPick(db, args[1:])
 	case "bench":
 		runBench(args[1:])
 	case "capture":
@@ -116,6 +118,7 @@ usage:
   hist label rm "docker compose up"
   hist run <label>  run a labeled command (--print, --yes, --set k=v, --cwd dir)
   hist capture compact   ingest the spool and start a fresh one
+  hist pick [--query TEXT]  interactive picker for shell widgets
   hist bench [--events N]  measure a synthetic corpus (never touches your DB)
   hist version
 
@@ -123,6 +126,7 @@ init flags:
   --write           apply the hook to your shell config (backs it up first)
   --print           print the hook for dotfiles, change nothing
   --remove          remove the hook
+  --keys            also bind Up / Ctrl-R to hist pick (zsh)
 
 flags:
   --no-anim         disable the reveal animation
@@ -258,11 +262,14 @@ func printImport(results []sources.Result, added int, firstRun bool, hookN int, 
 			fmt.Printf("  %-7s %s  %s\n", r.Name, dim(shortPath(r.Path)), dim("skipped: "+r.Err.Error()))
 			continue
 		}
-		if r.Kept == 0 && r.Read == 0 {
+		if r.Kept == 0 && r.Read == 0 && r.Notes == "" {
 			continue
 		}
 		found = true
 		fmt.Printf("  %-7s %-52s %6d parsed  %6d kept\n", r.Name, dim(shortPath(r.Path)), r.Read, r.Kept)
+		if r.Notes != "" {
+			fmt.Printf("  %-7s %s\n", "", dim("↳ "+r.Notes))
+		}
 	}
 	if hookN > 0 {
 		found = true
@@ -317,7 +324,7 @@ func runImport(db *store.DB, args []string) {
 }
 
 func runInit(db *store.DB, args []string) {
-	write, remove, printOnly := false, false, false
+	write, remove, printOnly, keys := false, false, false, false
 	for _, a := range args {
 		switch a {
 		case "--write":
@@ -326,6 +333,8 @@ func runInit(db *store.DB, args []string) {
 			remove = true
 		case "--print":
 			printOnly = true
+		case "--keys":
+			keys = true
 		}
 	}
 	sh := shellhook.Detect()
@@ -347,10 +356,14 @@ func runInit(db *store.DB, args []string) {
 	}
 
 	includeHistory := true
-	if z := shellConfig(); z.saveHist >= 200000 && z.histSize >= 200000 {
+	if z := shellConfig(); z.fileSize >= 200000 && z.histSize >= 200000 {
 		includeHistory = false
 	}
-	block := shellhook.ZshBlock(store.DefaultDataDir(), includeHistory)
+	exe, err := os.Executable()
+	if err != nil || exe == "" {
+		exe = "hist"
+	}
+	block := shellhook.ZshBlock(store.DefaultDataDir(), includeHistory, keys, exe)
 
 	if printOnly {
 		fmt.Print(block)
@@ -366,7 +379,14 @@ func runInit(db *store.DB, args []string) {
 		fmt.Println()
 		fmt.Println("  zsh is the only shell with a tested capture hook today.")
 		fmt.Println("  On bash or fish, use atuin — hist already imports its exit codes,")
-		fmt.Println("  working directories and durations. `hist doctor` shows what is missing.")
+		fmt.Println("  working directories and durations.")
+		if sh.Name == "bash" {
+			fmt.Println()
+			fmt.Println("  For plain bash history, add to ~/.bashrc:")
+			fmt.Printf("    HISTTIMEFORMAT='%%s'\n")
+			fmt.Println("  New commands will then carry timestamps; existing lines cannot")
+			fmt.Println("  be placed on the timeline because bash never recorded their time.")
+		}
 		return
 	}
 
@@ -376,8 +396,8 @@ func runInit(db *store.DB, args []string) {
 	if includeHistory {
 		z := shellConfig()
 		from := "unset"
-		if z.saveHist > 0 {
-			from = fmt.Sprintf("%d", z.saveHist)
+		if z.fileSize > 0 {
+			from = fmt.Sprintf("%d", z.fileSize)
 		}
 		fmt.Printf("  %-12s SAVEHIST %s → 200000\n", "history", from)
 	} else {
@@ -395,6 +415,12 @@ func runInit(db *store.DB, args []string) {
 	fmt.Println()
 	if shellhook.Installed(sh.RC) {
 		fmt.Println(warn("  replacing the existing hist block"))
+	}
+	if keys {
+		fmt.Println("  keys:      Up / Ctrl-R will open `hist pick`")
+		if n, _ := db.SourceCount("atuin"); n > 0 {
+			fmt.Println(warn("  note: atuin also binds Up / Ctrl-R; --keys will override it"))
+		}
 	}
 
 	if !write {
@@ -421,6 +447,9 @@ func runInit(db *store.DB, args []string) {
 	}
 	fmt.Printf("  %-10s open a new terminal (or: source %s)\n", "next", shortPath(sh.RC))
 	fmt.Println("             run a command, then `hist` — it will have cwd, exit and duration")
+	if keys {
+		fmt.Printf("  %-10s Up / Ctrl-R open the picker\n", "keys")
+	}
 	fmt.Printf("  %-10s hist init --remove\n", "undo")
 	if n, _ := db.SourceCount("atuin"); n > 0 {
 		fmt.Println()
@@ -463,12 +492,20 @@ func runDoctor(db *store.DB) {
 
 	z := shellConfig()
 	fmt.Printf("\n%s\n", bold("shell"))
-	if z.file == "" {
-		fmt.Printf("  %s\n", dim("no ~/.zshrc found"))
-	} else {
+	switch {
+	case z.file == "":
+		fmt.Printf("  %s\n", dim("no shell config found"))
+	case z.shell == "fish":
 		fmt.Printf("  %-12s %s\n", "config", shortPath(z.file))
-		fmt.Printf("  %-12s HISTSIZE=%d  SAVEHIST=%d\n", "limits", z.histSize, z.saveHist)
-		if z.saveHist <= 0 {
+		fmt.Printf("  %-12s %s\n", "history", dim("fish keeps its own history file"))
+	default:
+		fmt.Printf("  %-12s %s\n", "config", shortPath(z.file))
+		label := "SAVEHIST"
+		if z.shell == "bash" {
+			label = "HISTFILESIZE"
+		}
+		fmt.Printf("  %-12s HISTSIZE=%d  %s=%d\n", "limits", z.histSize, label, z.fileSize)
+		if z.fileSize <= 0 {
 			fmt.Println("  " + warn("this shell keeps NO history file"))
 		} else {
 			perDay := 0
@@ -476,15 +513,26 @@ func runDoctor(db *store.DB) {
 				perDay = len(ix.Events) / ix.ActiveDays()
 			}
 			if perDay > 0 {
-				fmt.Printf("  %-12s %d entries (~%d days at your pace)\n", "capacity", z.saveHist, z.saveHist/perDay)
+				fmt.Printf("  %-12s %d entries (~%d days at your pace)\n", "capacity", z.fileSize, z.fileSize/perDay)
 			} else {
-				fmt.Printf("  %-12s %d entries\n", "capacity", z.saveHist)
+				fmt.Printf("  %-12s %d entries\n", "capacity", z.fileSize)
 			}
 		}
-		if z.incAppend {
+		if z.append {
 			fmt.Printf("  %-12s %s\n", "append", good("on — history is written as you go"))
 		} else {
-			fmt.Printf("  %-12s %s\n", "append", warn("off — commands are lost if the shell dies"))
+			advice := "add INC_APPEND_HISTORY"
+			if z.shell == "bash" {
+				advice = "add `shopt -s histappend`"
+			}
+			fmt.Printf("  %-12s %s\n", "append", warn("off — "+advice))
+		}
+		if !z.timestamps {
+			advice := "add EXTENDED_HISTORY"
+			if z.shell == "bash" {
+				advice = "set HISTTIMEFORMAT='%s'"
+			}
+			fmt.Printf("  %-12s %s\n", "timestamps", warn("off — "+advice+" for new commands"))
 		}
 	}
 
@@ -535,11 +583,22 @@ func runDoctor(db *store.DB) {
 		issues = append(issues, fmt.Sprintf(
 			"only %d days of history. Your timeline starts %s.", ix.Span(), ix.First.Format("Jan 2")))
 	}
-	if z.saveHist > 0 && z.saveHist < 50000 {
-		issues = append(issues, fmt.Sprintf("SAVEHIST=%d will silently truncate older commands.", z.saveHist))
+	if z.fileSize > 0 && z.fileSize < 50000 {
+		name := "SAVEHIST"
+		if z.shell == "bash" {
+			name = "HISTFILESIZE"
+		}
+		issues = append(issues, fmt.Sprintf("%s=%d will silently truncate older commands.", name, z.fileSize))
 	}
-	if !z.incAppend && z.file != "" {
-		issues = append(issues, "history is only flushed on clean exit; add INC_APPEND_HISTORY.")
+	if !z.append && z.file != "" && z.shell != "fish" {
+		advice := "add INC_APPEND_HISTORY"
+		if z.shell == "bash" {
+			advice = "add `shopt -s histappend`"
+		}
+		issues = append(issues, "history is only flushed on clean exit; "+advice+".")
+	}
+	if z.shell == "bash" && !z.timestamps {
+		issues = append(issues, "bash history has no timestamps; add HISTTIMEFORMAT='%s' (existing lines cannot be placed on the timeline).")
 	}
 	if _, ok := srcs["atuin"]; !ok && hookN == 0 {
 		issues = append(issues, "no exit codes, cwd or durations — run `hist init` (or install atuin).")
@@ -560,14 +619,29 @@ func runDoctor(db *store.DB) {
 		fmt.Println(dim("  your shell's own file is still capped by SAVEHIST; hist init raised it if needed."))
 		return
 	}
-	fmt.Print(`  add to ~/.zshrc:
+	switch z.shell {
+	case "bash":
+		_, _ = os.Stdout.WriteString(`  add to ~/.bashrc:
+
+    HISTSIZE=200000
+    HISTFILESIZE=200000
+    shopt -s histappend
+    HISTTIMEFORMAT='%s'
+
+`)
+		fmt.Println(dim("  HISTTIMEFORMAT only affects new commands; existing lines have no timestamps."))
+	case "fish":
+		fmt.Println(dim("  fish keeps its own history file; use atuin for cwd, exit codes and durations."))
+	default:
+		fmt.Print(`  add to ~/.zshrc:
 
     HISTSIZE=200000
     SAVEHIST=200000
     setopt EXTENDED_HISTORY INC_APPEND_HISTORY SHARE_HISTORY
 
 `)
-	fmt.Println(dim("  this only affects the future — commands already dropped cannot be recovered."))
+		fmt.Println(dim("  this only affects the future — commands already dropped cannot be recovered."))
+	}
 }
 
 func runReview(db *store.DB, args []string) {
@@ -900,11 +974,22 @@ func doctorNotes(db *store.DB, ix *analyze.Index) []string {
 		out = append(out, fmt.Sprintf("%d commands across %d days, starting %s",
 			len(ix.Events), ix.ActiveDays(), ix.First.Format("Jan 2, 2006")))
 	}
-	if z.saveHist > 0 && z.saveHist < 50000 {
-		out = append(out, fmt.Sprintf("SAVEHIST=%d caps your history — see `hist doctor`", z.saveHist))
+	if z.fileSize > 0 && z.fileSize < 50000 {
+		name := "SAVEHIST"
+		if z.shell == "bash" {
+			name = "HISTFILESIZE"
+		}
+		out = append(out, fmt.Sprintf("%s=%d caps your history — see `hist doctor`", name, z.fileSize))
 	}
-	if !z.incAppend {
-		out = append(out, "history only flushes on clean exit — add INC_APPEND_HISTORY")
+	if !z.append && z.file != "" && z.shell != "fish" {
+		advice := "add INC_APPEND_HISTORY"
+		if z.shell == "bash" {
+			advice = "add `shopt -s histappend`"
+		}
+		out = append(out, "history only flushes on clean exit — "+advice)
+	}
+	if z.shell == "bash" && !z.timestamps {
+		out = append(out, "bash needs HISTTIMEFORMAT='%s' for timestamps")
 	}
 	sh := shellhook.Detect()
 	srcs, _ := db.Sources()
@@ -923,31 +1008,52 @@ func doctorNotes(db *store.DB, ix *analyze.Index) []string {
 	return out
 }
 
-type zshConf struct {
-	file      string
-	histSize  int
-	saveHist  int
-	incAppend bool
+type shellConf struct {
+	shell      string
+	file       string
+	histSize   int  // in-memory entries
+	fileSize   int  // SAVEHIST (zsh) or HISTFILESIZE (bash)
+	append     bool // INC_APPEND_HISTORY / histappend
+	timestamps bool // EXTENDED_HISTORY / HISTTIMEFORMAT
 }
 
 var (
-	reHistSize  = regexp.MustCompile(`(?m)^\s*(?:export\s+)?HISTSIZE=(\d+)`)
-	reSaveHist  = regexp.MustCompile(`(?m)^\s*(?:export\s+)?SAVEHIST=(\d+)`)
-	reIncAppend = regexp.MustCompile(`(?m)INC_APPEND_HISTORY|SHARE_HISTORY`)
+	reHistSize   = regexp.MustCompile(`(?m)^\s*(?:export\s+)?HISTSIZE=(\d+)`)
+	reSaveHist   = regexp.MustCompile(`(?m)^\s*(?:export\s+)?SAVEHIST=(\d+)`)
+	reHistFile   = regexp.MustCompile(`(?m)^\s*(?:export\s+)?HISTFILESIZE=(\d+)`)
+	reIncAppend  = regexp.MustCompile(`(?m)INC_APPEND_HISTORY|SHARE_HISTORY`)
+	reHistAppend = regexp.MustCompile(`(?m)shopt\s+-s\s+histappend|HISTAPPEND`)
+	reExtended   = regexp.MustCompile(`(?m)EXTENDED_HISTORY`)
+	reHistTime   = regexp.MustCompile(`(?m)HISTTIMEFORMAT`)
 )
 
-func shellConfig() zshConf {
-	var z zshConf
-	z.histSize, z.saveHist = 500, 10000 // zsh defaults
+func shellConfig() shellConf {
+	sh := shellhook.Detect()
+	z := shellConf{shell: sh.Name}
 	home, _ := os.UserHomeDir()
-	paths := []string{}
-	if sh := shellhook.Detect(); sh.Name == "zsh" && sh.RC != "" {
-		paths = append(paths, sh.RC)
+
+	var paths []string
+	switch sh.Name {
+	case "bash":
+		z.histSize, z.fileSize = 500, 500
+		paths = []string{sh.RC, filepath.Join(home, ".bash_profile"), filepath.Join(home, ".profile")}
+	case "fish":
+		z.file = sh.RC
+		z.timestamps = true
+		return z
+	default: // zsh, or unknown (treat as zsh)
+		z.histSize, z.fileSize = 500, 10000
+		paths = []string{sh.RC, filepath.Join(home, ".zshrc"), filepath.Join(home, ".zshenv")}
 	}
-	paths = append(paths, filepath.Join(home, ".zshrc"), filepath.Join(home, ".zshenv"))
+
 	seen := map[string]bool{}
+	if sh.RC != "" {
+		if _, err := os.Stat(sh.RC); err == nil {
+			z.file = sh.RC
+		}
+	}
 	for _, p := range paths {
-		if seen[p] {
+		if p == "" || seen[p] {
 			continue
 		}
 		seen[p] = true
@@ -955,15 +1061,26 @@ func shellConfig() zshConf {
 		if err != nil {
 			continue
 		}
-		z.file = p
+		if z.file == "" {
+			z.file = p
+		}
 		s := string(b)
 		if m := reHistSize.FindStringSubmatch(s); m != nil {
 			z.histSize, _ = strconv.Atoi(m[1])
 		}
-		if m := reSaveHist.FindStringSubmatch(s); m != nil {
-			z.saveHist, _ = strconv.Atoi(m[1])
+		if sh.Name == "bash" {
+			if m := reHistFile.FindStringSubmatch(s); m != nil {
+				z.fileSize, _ = strconv.Atoi(m[1])
+			}
+			z.append = reHistAppend.MatchString(s)
+			z.timestamps = reHistTime.MatchString(s)
+		} else {
+			if m := reSaveHist.FindStringSubmatch(s); m != nil {
+				z.fileSize, _ = strconv.Atoi(m[1])
+			}
+			z.append = reIncAppend.MatchString(s)
+			z.timestamps = reExtended.MatchString(s)
 		}
-		z.incAppend = reIncAppend.MatchString(s)
 	}
 	return z
 }

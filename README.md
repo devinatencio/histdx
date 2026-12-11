@@ -40,6 +40,7 @@ make install                    # or: make build && ./hist
 
 hist init                       # preview the zsh capture hook
 hist init --write               # install it (backs up ~/.zshrc)
+hist init --write --keys        # also bind Up / Ctrl-R to the picker
 # open a new terminal, run a command, then:
 hist
 ```

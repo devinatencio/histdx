@@ -35,8 +35,19 @@ Installs the zsh capture hook.
 | `--write` | back up the rc file, then install (idempotent) |
 | `--print` | print only the zsh block, for dotfiles |
 | `--remove` | remove the block (timestamped backup) |
+| `--keys` | also bind Up / Ctrl-R to the picker (zsh) |
 
 Honours `$ZDOTDIR` for locating `.zshrc`. Warns if Atuin is already recording.
+
+### `hist pick [--query TEXT]`
+
+A compact selector for shell widgets. The UI is drawn on `/dev/tty`; the chosen command is the **only** thing written to stdout, and cancelling exits 1. That makes it safe to bind from a shell:
+
+```sh
+cmd=$(hist pick --query "$BUFFER") || return
+```
+
+Typing filters (newest-first, identical commands collapsed), `↑`/`↓` move, `enter` selects, `esc` cancels, `ctrl+u` clears. `--query` seeds the search with the current shell buffer.
 
 ### `hist import [--flat] [--file FILE]`
 
@@ -61,7 +72,7 @@ Full data-quality report:
 - database path, size, events, span, active days, per-day average
 - event counts per source
 - scrubbed secret count
-- shell config: `HISTSIZE`, `SAVEHIST`, append behaviour, capacity estimate
+- shell config: `HISTSIZE` and `SAVEHIST` (zsh) or `HISTFILESIZE` (bash), append/histappend, timestamps, capacity estimate
 - capture: hook state, spool size and rotation limit, pending rotated file, recorded count, last capture, context coverage
 - findings with exact fixes
 
