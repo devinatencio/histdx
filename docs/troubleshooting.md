@@ -27,6 +27,13 @@ A second case is `atuin import auto`: it backfills Atuin from `.zsh_history`, an
 
 A third case is `hist import --flat` while a hook or Atuin is active. That flag forces a flat merge by design.
 
+When the hook block is removed with `hist init --remove`, the next run sees no hook and re-imports the flat file, which duplicates commands the hook had already recorded. New flat imports now drop copies of commands a richer source recorded within two seconds. For history collected before that fix:
+
+```sh
+hist dedupe --dry-run   # count
+hist dedupe             # remove the flat copies, keep the hook/atuin ones
+```
+
 ## My label disappeared, or a new one replaced it
 
 Labels are **one per command family** (`signature`). `hist label add` with the same signature but a different name is refused unless you pass `--force`. The TUI's label form edits the existing label in place, so it does not need the flag.

@@ -233,3 +233,72 @@ func TestParseBashCountsUntimedLines(t *testing.T) {
 		t.Fatalf("kept = %+v, want only the timed command", evs)
 	}
 }
+
+func TestDropRichDuplicates(t *testing.T) {
+	db, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	now := time.Now().Unix()
+	if _, err := db.Insert([]store.Event{
+		{TS: now, Cmd: "git status", Source: "hook", Exit: 0},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	flat := []store.Event{
+		{TS: now, Cmd: "git status", Source: "zsh"},
+		{TS: now + 60, Cmd: "ls", Source: "zsh"},
+	}
+	out := dropRichDuplicates(db, flat, "hook")
+	if len(out) != 1 || out[0].Cmd != "ls" {
+		t.Fatalf("out = %+v, want only ls", out)
+	}
+}
+
+func TestAtuinUUIDAndSoftDeletes(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("HISTFILE", "")
+	t.Setenv("BASH_HISTORY", "")
+	t.Setenv("ATUIN_DB", filepath.Join(dir, "atuin-uuid.db"))
+	t.Setenv("MCFLY_HISTORY_DB", "")
+
+	adb, err := sql.Open("sqlite", filepath.Join(dir, "atuin-uuid.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer adb.Close()
+	if _, err := adb.Exec(`CREATE TABLE history (
+		id TEXT PRIMARY KEY, timestamp INTEGER NOT NULL, duration INTEGER NOT NULL,
+		exit INTEGER NOT NULL, command TEXT NOT NULL, cwd TEXT NOT NULL,
+		session TEXT, hostname TEXT, deleted_at INTEGER)`); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().Unix()
+	ins := `INSERT INTO history (id, timestamp, duration, exit, command, cwd, hostname, deleted_at)
+		VALUES (?, ?, 1000000, 0, ?, ?, 'mac', ?)`
+	if _, err := adb.Exec(ins, "01a26392cdbf", now*1e9, "git status", "/tmp/a", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := adb.Exec(ins, "01a26392bc1a", (now-60)*1e9, "rm -rf /", "/tmp/a", now); err != nil {
+		t.Fatal(err)
+	}
+
+	db, err := store.Open(filepath.Join(dir, "hist.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	_, added, err := ImportAll(db, Options{})
+	if err != nil || added != 1 {
+		t.Fatalf("added=%d err=%v", added, err)
+	}
+	evs, _ := db.Load()
+	if len(evs) != 1 || evs[0].Cmd != "git status" || evs[0].Source != "atuin" {
+		t.Fatalf("events = %+v", evs)
+	}
+	if v, _ := db.Meta(AtuinCursorKey); v == "" || v == "0" {
+		t.Fatalf("cursor = %q", v)
+	}
+}

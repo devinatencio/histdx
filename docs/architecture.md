@@ -43,7 +43,7 @@ labels(
 meta(key PRIMARY KEY, value)
 ```
 
-- `source` is `zsh`, `bash`, `fish`, `atuin`, `mcfly`, `hook` or `hist` (a command hist launched).
+- `source` is `zsh`, `bash`, `fish`, `atuin`, `mcfly`, `hook` or `hist` (a command hist launched). When Atuin is present it is canonical: importing it deletes flat and hook copies within two seconds.
 - `exit = -1` means unknown; `duration_ms = -1` means unknown.
 - `dedupe` is a hash of source, timestamp, command, cwd, host.
 - `meta` holds the capture offset, rotated offset, flat fingerprint and Atuin row cursor.
@@ -51,7 +51,7 @@ meta(key PRIMARY KEY, value)
 ## Import pipeline
 
 1. **Snapshot** source fingerprints (size + mtime per flat file, presence of Atuin/McFly).
-2. **Read** sources: Atuin incrementally (`id > cursor`), flat files whole.
+2. **Read** sources: Atuin incrementally (`rowid > cursor`, skipping soft-deleted rows), flat files whole.
 3. **Scrub** every command through the redaction rules.
 4. **Replace/dedupe**: hook events delete flat copies within ±2s; cross-source duplicates in the same minute collapse; repeats within a source survive.
 5. **Insert** with `INSERT OR IGNORE` (idempotent).

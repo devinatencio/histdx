@@ -21,7 +21,7 @@ import (
 	"hist/internal/tui"
 )
 
-const version = "0.13.2"
+const version = "0.15.0"
 
 func main() {
 	args, noAnim := parseFlags(os.Args[1:])
@@ -57,6 +57,8 @@ func main() {
 		runBench(args[1:])
 	case "capture":
 		runCapture(db, args[1:])
+	case "dedupe":
+		runDedupe(db, args[1:])
 	case "review":
 		runReview(db, args[1:])
 	case "demo":
@@ -118,6 +120,7 @@ usage:
   hist label rm "docker compose up"
   hist run <label>  run a labeled command (--print, --yes, --set k=v, --cwd dir)
   hist capture compact   ingest the spool and start a fresh one
+  hist dedupe [--dry-run]  remove flat copies of commands a richer source has
   hist pick [--query TEXT]  interactive picker for shell widgets
   hist bench [--events N]  measure a synthetic corpus (never touches your DB)
   hist version
@@ -693,6 +696,42 @@ func runReview(db *store.DB, args []string) {
 	if r.Empty && len(ix.Sessions) > 0 {
 		last := ix.Sessions[len(ix.Sessions)-1].Start
 		fmt.Printf("\ntry: hist review --day %s\n", last.Format("2006-01-02"))
+	}
+}
+
+func runDedupe(db *store.DB, args []string) {
+	dry := false
+	for _, a := range args {
+		switch a {
+		case "--dry-run", "-n":
+			dry = true
+		default:
+			fatal("unknown flag %q (use --dry-run)", a)
+		}
+	}
+	if dry {
+		flat, err := db.CountFlatDuplicates()
+		if err != nil {
+			fatal("%v", err)
+		}
+		hook, err := db.CountHookDuplicates()
+		if err != nil {
+			fatal("%v", err)
+		}
+		fmt.Printf("would remove %d duplicate events (%d flat, %d hook)\n", flat+hook, flat, hook)
+		return
+	}
+	flat, err := db.DeleteFlatDuplicates()
+	if err != nil {
+		fatal("%v", err)
+	}
+	hook, err := db.DeleteHookDuplicates()
+	if err != nil {
+		fatal("%v", err)
+	}
+	fmt.Printf("removed %d duplicate events (%d flat, %d hook)\n", flat+hook, flat, hook)
+	if flat+hook > 0 {
+		fmt.Println(dim("the atuin copies were kept"))
 	}
 }
 

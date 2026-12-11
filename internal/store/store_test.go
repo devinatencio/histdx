@@ -60,3 +60,91 @@ func TestSources(t *testing.T) {
 		t.Fatalf("sources = %+v", srcs)
 	}
 }
+
+func TestFlatDuplicates(t *testing.T) {
+	db, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	now := time.Now().Unix()
+	if _, err := db.Insert([]Event{
+		{TS: now, Cmd: "git status", CWD: "/tmp", Source: "hook", Exit: 0},
+		{TS: now, Cmd: "git status", Source: "zsh", Exit: -1},
+		{TS: now + 60, Cmd: "ls", Source: "zsh", Exit: -1},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	n, err := db.CountFlatDuplicates()
+	if err != nil || n != 1 {
+		t.Fatalf("count = %d err=%v", n, err)
+	}
+	removed, err := db.DeleteFlatDuplicates()
+	if err != nil || removed != 1 {
+		t.Fatalf("removed = %d err=%v", removed, err)
+	}
+	evs, _ := db.Load()
+	if len(evs) != 2 {
+		t.Fatalf("remaining = %d, want 2", len(evs))
+	}
+	for _, e := range evs {
+		if e.Cmd == "git status" && e.Source != "hook" {
+			t.Fatalf("kept the wrong copy: %+v", e)
+		}
+	}
+}
+
+func TestHookDuplicates(t *testing.T) {
+	db, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	now := time.Now().Unix()
+	if _, err := db.Insert([]Event{
+		{TS: now, Cmd: "du -sh", CWD: "/tmp", Source: "atuin", Exit: 0},
+		{TS: now, Cmd: "du -sh", CWD: "/tmp", Source: "hook", Exit: 0},
+		{TS: now + 60, Cmd: "ls", CWD: "/tmp", Source: "hook", Exit: 0},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	n, err := db.CountHookDuplicates()
+	if err != nil || n != 1 {
+		t.Fatalf("count = %d err=%v", n, err)
+	}
+	if removed, err := db.DeleteHookDuplicates(); err != nil || removed != 1 {
+		t.Fatalf("removed = %d err=%v", removed, err)
+	}
+	evs, _ := db.Load()
+	if len(evs) != 2 {
+		t.Fatalf("remaining = %d", len(evs))
+	}
+	for _, e := range evs {
+		if e.Cmd == "du -sh" && e.Source != "atuin" {
+			t.Fatalf("kept the wrong copy: %+v", e)
+		}
+	}
+}
+
+func TestIngestHookSkipsAtuin(t *testing.T) {
+	db, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	now := time.Now().Unix()
+	if _, err := db.Insert([]Event{
+		{TS: now, Cmd: "git status", Source: "atuin", Exit: 0},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	added, err := db.IngestHook([]Event{
+		{TS: now, Cmd: "git status", Source: "hook", Exit: 0},
+	})
+	if err != nil || added != 0 {
+		t.Fatalf("added = %d err=%v", added, err)
+	}
+	if n, _ := db.SourceCount("hook"); n != 0 {
+		t.Fatalf("hook rows = %d, want 0", n)
+	}
+}

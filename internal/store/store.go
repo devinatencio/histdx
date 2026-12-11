@@ -216,6 +216,18 @@ func (d *DB) IngestHook(events []Event) (int, error) {
 
 	n := 0
 	for _, e := range events {
+		// If Atuin already recorded this command, it is canonical; do not add a
+		// second copy from the hook during the transition.
+		var one int
+		err := tx.QueryRow(`SELECT 1 FROM events
+			WHERE source = 'atuin' AND cmd = ? AND ts BETWEEN ? AND ? LIMIT 1`,
+			e.Cmd, e.TS-2, e.TS+2).Scan(&one)
+		if err == nil {
+			continue
+		}
+		if err != sql.ErrNoRows {
+			return n, err
+		}
 		if _, err := del.Exec(e.Cmd, e.TS-2, e.TS+2); err != nil {
 			return n, err
 		}
@@ -234,6 +246,73 @@ func (d *DB) IngestHook(events []Event) (int, error) {
 func (d *DB) Checkpoint() error {
 	_, err := d.sql.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
 	return err
+}
+
+// SourceTimesInRange returns command timestamps for one source in a time range.
+func (d *DB) SourceTimesInRange(source string, minTS, maxTS int64) (map[string][]int64, error) {
+	rows, err := d.sql.Query(`SELECT cmd, ts FROM events
+		WHERE source = ? AND ts BETWEEN ? AND ?`, source, minTS, maxTS)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][]int64{}
+	for rows.Next() {
+		var cmd string
+		var ts int64
+		if err := rows.Scan(&cmd, &ts); err != nil {
+			return nil, err
+		}
+		out[cmd] = append(out[cmd], ts)
+	}
+	return out, rows.Err()
+}
+
+const flatDupWhere = `source IN ('zsh','bash','fish','mcfly')
+	AND EXISTS (SELECT 1 FROM events r
+		WHERE r.source IN ('hook','atuin')
+		AND r.cmd = events.cmd
+		AND r.ts BETWEEN events.ts - 2 AND events.ts + 2)`
+
+const hookDupWhere = `source = 'hook'
+	AND EXISTS (SELECT 1 FROM events a
+		WHERE a.source = 'atuin'
+		AND a.cmd = events.cmd
+		AND a.ts BETWEEN events.ts - 2 AND events.ts + 2)`
+
+// CountHookDuplicates counts hook events duplicated by an Atuin copy.
+func (d *DB) CountHookDuplicates() (int, error) {
+	var n int
+	err := d.sql.QueryRow(`SELECT COUNT(*) FROM events WHERE ` + hookDupWhere).Scan(&n)
+	return n, err
+}
+
+// DeleteHookDuplicates removes hook events that Atuin already recorded.
+func (d *DB) DeleteHookDuplicates() (int, error) {
+	res, err := d.sql.Exec(`DELETE FROM events WHERE ` + hookDupWhere)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	return int(n), nil
+}
+
+// CountFlatDuplicates counts flat-file events that have a richer copy within
+// two seconds (the hook or Atuin recorded the same command).
+func (d *DB) CountFlatDuplicates() (int, error) {
+	var n int
+	err := d.sql.QueryRow(`SELECT COUNT(*) FROM events WHERE ` + flatDupWhere).Scan(&n)
+	return n, err
+}
+
+// DeleteFlatDuplicates removes those flat copies, keeping the richer event.
+func (d *DB) DeleteFlatDuplicates() (int, error) {
+	res, err := d.sql.Exec(`DELETE FROM events WHERE ` + flatDupWhere)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	return int(n), nil
 }
 
 // SourceCount returns how many events came from a source.

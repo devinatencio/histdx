@@ -120,6 +120,7 @@ func ImportAll(db *store.DB, opts Options) ([]Result, int, error) {
 
 	// Flat files. Skipped per-shell when atuin already covers that shell,
 	// otherwise we would double-import the same commands with different clocks.
+	var flatEvents []store.Event
 	skipFiles := foundAtuin || opts.SkipFlat
 	if p := histPath("HISTFILE", ".zsh_history"); p != "" && !skipFiles {
 		ev, n, err := parseZsh(p)
@@ -128,7 +129,7 @@ func ImportAll(db *store.DB, opts Options) ([]Result, int, error) {
 			r.Notes = "no timestamps — enable EXTENDED_HISTORY"
 		}
 		results = append(results, r)
-		all = append(all, ev...)
+		flatEvents = append(flatEvents, ev...)
 	}
 	if p := histPath("BASH_HISTORY", ".bash_history"); p != "" && !skipFiles {
 		ev, n, err := parseBash(p)
@@ -137,12 +138,12 @@ func ImportAll(db *store.DB, opts Options) ([]Result, int, error) {
 			r.Notes = "no timestamps — add HISTTIMEFORMAT='%s' (new commands only)"
 		}
 		results = append(results, r)
-		all = append(all, ev...)
+		flatEvents = append(flatEvents, ev...)
 	}
 	if p := fishPath(); p != "" && !skipFiles {
 		ev, n, err := parseFish(p)
 		results = append(results, Result{Name: "fish", Path: p, Read: n, Kept: len(ev), Err: err})
-		all = append(all, ev...)
+		flatEvents = append(flatEvents, ev...)
 	}
 	for _, p := range mcflyPaths() {
 		ev, n, err := parseMcFly(p)
@@ -153,9 +154,16 @@ func ImportAll(db *store.DB, opts Options) ([]Result, int, error) {
 			continue
 		}
 		results = append(results, Result{Name: "mcfly", Path: p, Read: n, Kept: len(ev)})
-		all = append(all, ev...)
+		flatEvents = append(flatEvents, ev...)
 		break
 	}
+
+	// A flat file is rewritten on every command, and may be re-imported after a
+	// hook block is removed. Drop copies of commands that a richer source
+	// already recorded within two seconds.
+	flatEvents = dropRichDuplicates(db, flatEvents, "hook")
+	flatEvents = dropRichDuplicates(db, flatEvents, "atuin")
+	all = append(all, flatEvents...)
 
 	all = scrub(all)
 	all = dedupe(all)
@@ -165,11 +173,54 @@ func ImportAll(db *store.DB, opts Options) ([]Result, int, error) {
 	if err != nil {
 		return results, 0, err
 	}
+	// Atuin is canonical when present: remove flat and hook copies of commands
+	// it has recorded. This also cleans the transition from the hist hook.
+	if foundAtuin {
+		_, _ = db.DeleteFlatDuplicates()
+		_, _ = db.DeleteHookDuplicates()
+	}
 	_ = db.SetMeta(FingerprintKey, fingerprint)
 	if foundAtuin && atuinMax > cursor {
 		_ = db.SetMeta(AtuinCursorKey, strconv.FormatInt(atuinMax, 10))
 	}
 	return results, added, nil
+}
+
+// dropRichDuplicates removes flat events that an existing richer source already
+// recorded within two seconds. The command is compared after redaction, because
+// stored rows are already scrubbed.
+func dropRichDuplicates(db *store.DB, evs []store.Event, source string) []store.Event {
+	if len(evs) == 0 {
+		return evs
+	}
+	minTS, maxTS := evs[0].TS, evs[0].TS
+	for _, e := range evs {
+		if e.TS < minTS {
+			minTS = e.TS
+		}
+		if e.TS > maxTS {
+			maxTS = e.TS
+		}
+	}
+	times, err := db.SourceTimesInRange(source, minTS-2, maxTS+2)
+	if err != nil || len(times) == 0 {
+		return evs
+	}
+	out := evs[:0]
+	for _, e := range evs {
+		cmd, _ := redact.Scrub(e.Cmd)
+		dup := false
+		for _, t := range times[cmd] {
+			if t >= e.TS-2 && t <= e.TS+2 {
+				dup = true
+				break
+			}
+		}
+		if !dup {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 func scrub(evs []store.Event) []store.Event {
@@ -233,10 +284,17 @@ func atuinPaths() []string {
 	if v := os.Getenv("ATUIN_DB"); v != "" {
 		return []string{v}
 	}
-	return []string{
+	paths := []string{
+		// Atuin 18's default location and common custom home.
+		filepath.Join(home(), ".atuin", "data", "history.db"),
+	}
+	if h := os.Getenv("ATUIN_HOME"); h != "" {
+		paths = append(paths, filepath.Join(h, "data", "history.db"))
+	}
+	return append(paths,
 		filepath.Join(home(), "Library", "Application Support", "atuin", "history.db"),
 		filepath.Join(home(), ".local", "share", "atuin", "history.db"),
-	}
+	)
 }
 
 func mcflyPaths() []string {
@@ -448,27 +506,43 @@ func parseAtuin(path string, sinceID int64) ([]store.Event, int, int64, error) {
 		}
 		return "NULL"
 	}
-	hasID := cols["id"]
-	if !hasID {
+
+	// Atuin 18 uses string UUID primary keys, so use SQLite's implicit rowid as
+	// the incremental cursor. It is monotonic for local inserts (including
+	// synced rows, which get a local rowid).
+	rowidOK := false
+	if rows, err := db.Query(`SELECT rowid FROM history LIMIT 1`); err == nil {
+		rowidOK = true
+		rows.Close()
+	}
+	if !rowidOK {
 		sinceID = 0
 	}
-	var maxID int64
-	if hasID {
-		_ = db.QueryRow(`SELECT COALESCE(MAX(id), 0) FROM history`).Scan(&maxID)
+	idExpr := "NULL"
+	if rowidOK {
+		idExpr = "rowid"
 	}
 
-	idExpr := "NULL"
-	if hasID {
-		idExpr = "id"
+	var maxID int64
+	if rowidOK {
+		_ = db.QueryRow(`SELECT COALESCE(MAX(rowid), 0) FROM history`).Scan(&maxID)
 	}
+
 	q := fmt.Sprintf(`SELECT %s, %s, %s, %s, %s, %s, %s FROM history`,
 		idExpr, get("timestamp"), get("duration"), get("exit"), get("command"), get("cwd"), get("hostname"))
+	var where []string
 	var args []any
-	if hasID && sinceID > 0 {
-		q += " WHERE id > ?"
+	if cols["deleted_at"] {
+		where = append(where, "deleted_at IS NULL")
+	}
+	if rowidOK && sinceID > 0 {
+		where = append(where, "rowid > ?")
 		args = append(args, sinceID)
 	}
-	q += " ORDER BY id"
+	if len(where) > 0 {
+		q += " WHERE " + strings.Join(where, " AND ")
+	}
+	q += " ORDER BY rowid"
 	rows, err := db.Query(q, args...)
 	if err != nil {
 		return nil, 0, maxID, err

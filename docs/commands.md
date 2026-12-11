@@ -120,6 +120,10 @@ Behaviour:
 
 Ingests the hook spool and rotates it immediately (`capture.log` → `capture.log.1`, which is drained and removed on the next run). Useful to discard raw text without waiting for the 8 MB threshold.
 
+### `hist dedupe [--dry-run]`
+
+Removes duplicate copies of commands across sources: flat-file rows (`zsh`, `bash`, `fish`, `mcfly`) that a hook or Atuin row also recorded, and hook rows that Atuin also recorded. Atuin wins, then hook, then flat. Use `--dry-run` first. Importing flat files already performs this check for new rows; this cleans history collected before the check existed.
+
 ### `hist bench [--events N] [--keep]`
 
 Generates a synthetic corpus (default 500,000 commands over several years) in a temporary database and reports timings:

@@ -19,7 +19,7 @@
 1. **Atuin wins.** If an Atuin database exists, flat files are skipped on every import. Flat commands that Atuin has backfilled would otherwise duplicate.
 2. **The hook wins over flat.** A hook event replaces a flat copy of the same command within ±2 seconds — the hook's copy has cwd, exit and duration.
 3. **Across sources in one import**, events with the same command in the same wall-clock minute are collapsed, but repeats within one source are preserved (people really do run `ls` three times).
-4. Flat files are re-imported when their size or mtime changes (a stat per source otherwise). The fingerprint is stored in `meta`.
+4. Flat files are re-imported when their size or mtime changes (a stat per source otherwise). The fingerprint is stored in `meta`. On import, a flat event is dropped if a hook or Atuin event with the same command exists within two seconds — otherwise removing the hook would duplicate the flat file's copy. `hist dedupe` cleans rows collected before this check.
 
 ## The zsh hook
 
@@ -76,9 +76,11 @@ The cursor is a byte offset in SQLite, not in the file's memory. A shell holding
 
 ## Atuin
 
-If Atuin is installed, `hist` reads its `history.db` directly (read-only). It records the same context hist's hook does, and more (hostname, session), and can sync across machines with end-to-end encryption.
+If Atuin is installed, `hist` reads its `history.db` directly (read-only). It looks in `~/.atuin/data/history.db` (Atuin 18's default and the location of a custom `ATUIN_HOME`), then the standard macOS/Linux data directories. `ATUIN_DB` overrides the path.
 
-Imports are **incremental by row id**: the last imported id is stored in `meta`, and each launch reads only `WHERE id > cursor`. If the local Atuin database is replaced or rebuilt (max id below the cursor), hist detects it and re-reads from zero. Flat files are skipped whenever an Atuin database exists, even on launches with no new rows.
+Imports are **incremental by SQLite rowid**: Atuin 18 uses UUID primary keys, so hist uses the table's implicit monotonic `rowid` as the cursor and skips rows with `deleted_at` set. If the local Atuin database is replaced or rebuilt (max rowid below the cursor), hist detects it and re-reads from zero. Flat files are skipped whenever an Atuin database exists, even on launches with no new rows.
+
+When Atuin is present it is **canonical**: importing it removes flat-file and hook copies of the same command within two seconds. The hook also refuses to add a command Atuin already recorded, so switching recorders does not double your history.
 
 ### Switching to Atuin
 
