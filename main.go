@@ -23,7 +23,7 @@ import (
 
 // version is a variable so release builds can set it with -ldflags
 // "-X main.version=...". The value here is the development default.
-var version = "0.20.5"
+var version = "0.20.6"
 
 func main() {
 	args, noAnim := parseFlags(os.Args[1:])
