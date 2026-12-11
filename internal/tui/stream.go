@@ -157,12 +157,14 @@ func (m *Model) viewStream() []string {
 	lines := []string{m.header("timeline", analyze.Plural(len(m.ix.Sessions), "session"))}
 	lines = append(lines, th.Faint.Render(strings.Repeat("─", min(m.w, 80))))
 
+	showProject := m.ix.ProjectCoverage() > 0.8
+
 	if len(m.streamRows) == 0 {
 		lines = append(lines, "", "  "+th.Dim.Render("no sessions yet"))
 	} else {
 		m.clampStream()
 		h := m.streamHeight()
-		if !m.ix.HasCWD {
+		if !showProject {
 			h -= 2
 			if h < 1 {
 				h = 1
@@ -178,9 +180,9 @@ func (m *Model) viewStream() []string {
 				lines = append(lines, th.Accent2.Render(streamDate(r.date)))
 				continue
 			}
-			lines = append(lines, m.streamLine(r.s, i == m.streamRow))
+			lines = append(lines, m.streamLine(r.s, i == m.streamRow, showProject))
 		}
-		if !m.ix.HasCWD {
+		if !showProject {
 			lines = append(lines, "", "  "+th.Faint.Render("no directory context — `hist init` records cwd, exit and duration"))
 		}
 	}
@@ -204,17 +206,14 @@ func streamDate(t time.Time) string {
 	return t.Format("Mon Jan 2, 2006")
 }
 
-func (m *Model) streamLine(s *analyze.Session, selected bool) string {
+func (m *Model) streamLine(s *analyze.Session, selected bool, showProject bool) string {
 	rng := s.Start.Format("15:04") + "–" + s.End.Format("15:04")
 	projW := 22
 	if m.w < 92 {
 		projW = 14
 	}
-	if !m.ix.HasCWD {
-		projW = 0
-	}
 	proj := ""
-	if projW > 0 {
+	if showProject && s.ProjectKey != "" {
 		proj = padRight(clip(s.Project, projW), projW)
 	}
 	right := analyze.HumanWall(s.Span()) + " · " + analyze.Plural(len(s.Events), "command")
@@ -223,14 +222,14 @@ func (m *Model) streamLine(s *analyze.Session, selected bool) string {
 	}
 	if selected {
 		plain := " " + rng
-		if projW > 0 {
+		if showProject && s.ProjectKey != "" {
 			plain += "  " + proj
 		}
 		plain += "  " + right
 		return m.th.Marker.Render("▌") + m.th.RowSel.Render(clip(plain, m.w-1))
 	}
 	line := " " + m.th.Faint.Render(rng)
-	if projW > 0 {
+	if showProject && s.ProjectKey != "" {
 		line += "  " + m.th.Accent2.Render(proj)
 	}
 	return line + "  " + m.th.Dim.Render(right)

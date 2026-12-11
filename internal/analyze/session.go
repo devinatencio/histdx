@@ -156,9 +156,23 @@ func (ix *Index) buildSessions() {
 
 	ix.Sessions = out
 	ix.sessionsByDay = map[string][]*Session{}
+	projKnown := 0
 	for _, s := range out {
 		ix.sessionsByDay[s.Day] = append(ix.sessionsByDay[s.Day], s)
+		if s.ProjectKey != "" {
+			projKnown++
+		}
 	}
+	ix.projKnown = projKnown
+}
+
+// ProjectCoverage returns the fraction of sessions with a known working
+// directory (0 = none, 1 = all).
+func (ix *Index) ProjectCoverage() float64 {
+	if len(ix.Sessions) == 0 {
+		return 0
+	}
+	return float64(ix.projKnown) / float64(len(ix.Sessions))
 }
 
 func (ix *Index) newSession(e *Event, proj string) *Session {

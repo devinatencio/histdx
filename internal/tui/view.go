@@ -654,27 +654,28 @@ func (m *Model) viewDay() []string {
 		analyze.Plural(cmds, "command"))}
 	lines = append(lines, m.th.Faint.Render(strings.Repeat("─", min(m.w, 80))))
 
+	showProject := m.ix.ProjectCoverage() > 0.8
+
 	if len(sessions) == 0 {
 		lines = append(lines, "", "  "+m.th.Dim.Render("no sessions on this day"))
 	} else {
 		m.clampDayScroll()
 		h := m.dayHeight()
+		if !showProject {
+			h -= 2
+			if h < 1 {
+				h = 1
+			}
+		}
 		end := m.dayScroll + h
 		if end > len(sessions) {
 			end = len(sessions)
 		}
 		for i := m.dayScroll; i < end; i++ {
-			lines = append(lines, m.sessionLine(sessions[i], i == m.dayIdx, m.w))
+			lines = append(lines, m.sessionLine(sessions[i], i == m.dayIdx, m.w, showProject))
 			lines = append(lines, m.sessionSub(sessions[i], m.w))
 		}
-		hasCtx := false
-		for _, s := range sessions {
-			if s.ProjectKey != "" {
-				hasCtx = true
-				break
-			}
-		}
-		if !hasCtx {
+		if !showProject {
 			lines = append(lines, "", "  "+m.th.Faint.Render("no directory context — `hist init` records cwd, exit and duration"))
 		}
 	}
@@ -692,17 +693,14 @@ func (m *Model) viewDay() []string {
 }
 
 // sessionLine is the one-line summary of a session in the day list.
-func (m *Model) sessionLine(s *analyze.Session, selected bool, width int) string {
+func (m *Model) sessionLine(s *analyze.Session, selected bool, width int, showProject bool) string {
 	rng := s.Start.Format("15:04") + "–" + s.End.Format("15:04")
 	projW := 24
 	if width < 90 {
 		projW = 14
 	}
-	if !m.ix.HasCWD {
-		projW = 0
-	}
 	proj := ""
-	if projW > 0 {
+	if showProject && s.ProjectKey != "" {
 		proj = padRight(clip(s.Project, projW), projW)
 	}
 	right := analyze.HumanWall(s.Span()) + " · " + analyze.Plural(len(s.Events), "command")
@@ -711,14 +709,14 @@ func (m *Model) sessionLine(s *analyze.Session, selected bool, width int) string
 	}
 	if selected {
 		plain := " " + rng
-		if projW > 0 {
+		if showProject && s.ProjectKey != "" {
 			plain += "  " + proj
 		}
 		plain += "  " + right
 		return m.th.Marker.Render("▌") + m.th.RowSel.Render(clip(plain, width-1))
 	}
 	line := " " + m.th.Faint.Render(rng)
-	if projW > 0 {
+	if showProject && s.ProjectKey != "" {
 		line += "  " + m.th.Accent2.Render(proj)
 	}
 	return line + "  " + m.th.Dim.Render(right)

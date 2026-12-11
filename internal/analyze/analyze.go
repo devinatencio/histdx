@@ -62,6 +62,7 @@ type Index struct {
 	Sessions      []*Session
 	sessionsByDay map[string][]*Session
 	projects      *projector
+	projKnown     int // sessions with a known working directory
 }
 
 // Build indexes events (which must be sorted by time).
