@@ -76,7 +76,7 @@ func TestSearchRankingAndDedupe(t *testing.T) {
 	// numerically larger (the scales are unrelated).
 	base2 := time.Now().Add(-time.Hour).Unix()
 	ix2 := Build([]store.Event{
-		ev(1, base2, "docker exec -it almalinux-rpm bash", "", 0),
+		ev(1, base2, "docker p.s", "", 0),
 		ev(2, base2+1, "docker ps", "", 0),
 	})
 	ranked := ix2.Search("docker ps", 5)
@@ -199,5 +199,17 @@ func TestFuzzyRejectsScatteredMatches(t *testing.T) {
 	hits = ix.SearchRanked("docker", 10)
 	if len(hits) != 1 || hits[0].Fuzzy {
 		t.Fatalf("exact hit = %+v, want non-fuzzy", hits)
+	}
+
+	// Compact abbreviations across at most two word breaks still work.
+	ix = Build([]store.Event{
+		ev(1, now, "git status", "", 0),
+		ev(2, now+1, "kubectl get pods -n prod", "", 0),
+	})
+	for q, want := range map[string]string{"gst": "git status", "kgp": "kubectl get pods -n prod"} {
+		hits := ix.SearchRanked(q, 10)
+		if len(hits) != 1 || !hits[0].Fuzzy || hits[0].Ev.Cmd != want {
+			t.Fatalf("%s hits = %+v, want fuzzy %q", q, hits, want)
+		}
 	}
 }

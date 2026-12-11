@@ -19,6 +19,9 @@ type Theme struct {
 	Row     lipgloss.Style
 	RowSel  lipgloss.Style
 	Marker  lipgloss.Style
+	// MarkerMuted is the selected-row bar in list views where the background
+	// already carries the selection; it should not compete with it.
+	MarkerMuted lipgloss.Style
 
 	ramp [5]string
 }
@@ -46,9 +49,11 @@ func NewTheme(mono bool) *Theme {
 	if mono {
 		t.RowSel = lipgloss.NewStyle().Bold(true)
 		t.Marker = lipgloss.NewStyle().Bold(true)
+		t.MarkerMuted = lipgloss.NewStyle()
 	} else {
 		t.RowSel = lipgloss.NewStyle().Foreground(lipgloss.Color("#e6ebff")).Background(lipgloss.Color("#232c47"))
 		t.Marker = lipgloss.NewStyle().Foreground(lipgloss.Color("#bb9af7"))
+		t.MarkerMuted = lipgloss.NewStyle().Foreground(lipgloss.Color("#6f5d9f"))
 	}
 	t.ramp = [5]string{"#141926", "#24345c", "#37548f", "#5a82d6", "#a3c0ff"}
 	return t

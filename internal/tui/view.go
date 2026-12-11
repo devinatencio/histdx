@@ -754,9 +754,9 @@ func (m *Model) sessionLine(s *analyze.Session, selected bool, width int, showPr
 			plain += "  " + proj
 		}
 		plain += "  " + right
-		return m.th.Marker.Render("▌") + m.th.RowSel.Render(clip(plain, width-1))
+		return m.th.MarkerMuted.Render("▌") + m.th.RowSel.Render(clip(plain, width-1))
 	}
-	line := " " + m.th.Faint.Render(rng)
+	line := "  " + m.th.Faint.Render(rng)
 	if showProject && s.ProjectKey != "" {
 		line += "  " + m.th.Accent2.Render(proj)
 	}

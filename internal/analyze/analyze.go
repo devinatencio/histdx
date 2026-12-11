@@ -360,8 +360,11 @@ func isWordStart(b byte) bool {
 
 // fuzzyHits is the fallback for skips and abbreviations ("dkr" -> docker). It
 // only runs when exact matching came up short, and its scores are not mixed
-// with exact scores. On very large histories it scans the most recent 200k
-// commands, which keeps typing responsive while covering the useful range.
+// with exact scores. A match must stay in a short span and cross at most two
+// word shells, so d-o-c-k-e-r spread through a long pipeline is rejected while
+// "gst" -> "git status" and "dkr" -> "docker" still work. On very large
+// histories it scans the most recent 200k commands, which keeps typing
+// responsive while covering the useful range.
 func (ix *Index) fuzzyHits(q string, limit int, matched map[int64]bool) []Hit {
 	if len(ix.Events) == 0 || limit <= 0 {
 		return nil
@@ -382,6 +385,9 @@ func (ix *Index) fuzzyHits(q string, limit int, matched map[int64]bool) []Hit {
 		if m.Score < fuzzyMinScore {
 			continue
 		}
+		if !fuzzySpanOK(corpus[m.Index], m.MatchedIndexes, len(q)) {
+			continue
+		}
 		e := ix.Events[start+m.Index]
 		if matched[e.ID] {
 			continue
@@ -394,6 +400,40 @@ func (ix *Index) fuzzyHits(q string, limit int, matched map[int64]bool) []Hit {
 	}
 	sort.SliceStable(extra, func(i, j int) bool { return extra[i].Score > extra[j].Score })
 	return extra
+}
+
+// fuzzySpanOK rejects a match whose characters are scattered across a long
+// command or many words. It still allows compact abbreviations that cross one
+// or two word boundaries, such as gst -> git status.
+func fuzzySpanOK(s string, idx []int, qlen int) bool {
+	if qlen == 0 || len(idx) == 0 {
+		return false
+	}
+	first, last := idx[0], idx[len(idx)-1]
+	if first < 0 || last >= len(s) || last < first {
+		return false
+	}
+	if last-first+1 > 3*qlen+6 {
+		return false
+	}
+	seps := 0
+	for i := first; i <= last; i++ {
+		if isFuzzySep(s[i]) {
+			seps++
+			if seps > 2 {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func isFuzzySep(b byte) bool {
+	switch b {
+	case ' ', '\t', '\n', '\r', '/', '\\', '-', '_', '.', ':', '=', '|', ';', '&', '(', ')', '[', ']', '{', '}', ',':
+		return true
+	}
+	return false
 }
 
 // CmdStats summarizes how often one exact command has been used.
