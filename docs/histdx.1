@@ -1,0 +1,170 @@
+.TH HISTDX 1 "2026-12-11" "histdx 0.19.0" "User Commands"
+.SH NAME
+histdx \- a time machine for your shell history
+.SH SYNOPSIS
+.B histdx
+[\fIOPTIONS\fR]
+.br
+.B histdx
+\fICOMMAND\fR [\fIARGS\fR]
+.SH DESCRIPTION
+.B histdx
+is a local-first lens on shell history. It imports commands from zsh, bash,
+fish, Atuin and McFly, then provides a calendar and timeline, search, work
+sessions, a weekly review, a catalog of command families, and named guides
+that keep an ordered install or deploy sequence.
+.PP
+Nothing leaves the machine. The database is a local SQLite file with mode
+0600, credentials are scrubbed at ingest, and there is no telemetry or network
+access.
+.PP
+Run
+.B histdx
+with no arguments to open the interactive timeline.
+.SH COMMANDS
+.TP
+.B histdx
+Open the timeline.
+.TP
+.B histdx init [--write|--print|--remove] [--keys]
+Preview, install or remove the zsh capture hook. With
+.B --keys
+also bind Up and Ctrl-R to the picker.
+.TP
+.B histdx import [--flat] [--file FILE]
+Import all available history sources, or merge a JSONL export.
+.TP
+.B histdx export [\-o FILE]
+Write a JSONL export of events and labels.
+.TP
+.B histdx doctor
+Report data quality, shell settings and capture status.
+.TP
+.B histdx stats
+Print totals, top tools and an hour-of-day histogram.
+.TP
+.B histdx review [--week] [--day YYYY-MM-DD]
+Print a day or week review.
+.TP
+.B histdx label list|add|rm
+Manage named command families and templates.
+.TP
+.B histdx run \fILABEL\fR [--print] [--yes] [--set name=value]
+Run a labeled command after filling its slots.
+.TP
+.B histdx guide start \fINAME\fR
+Start recording a guide at this point. Only a timestamp and name are stored.
+.TP
+.B histdx guide status
+Show the open guide, elapsed time and steps so far.
+.TP
+.B histdx guide save [--at TIME] [--yes] [--dry-run]
+Finish an open guide, review its steps, and save it. Without an open guide,
+save the most recent session or the last N commands.
+.TP
+.B histdx guide cancel
+Discard the open guide.
+.TP
+.B histdx guide list
+List saved guides and the open guide.
+.TP
+.B histdx guide show \fINAME\fR [--md|--script]
+Read a guide, as a numbered list, Markdown, or commands only.
+.TP
+.B histdx guide export \fINAME\fR [\-o FILE]
+Write a guide as Markdown.
+.TP
+.B histdx guide rm \fINAME\fR
+Remove a saved guide.
+.TP
+.B histdx pick [--query TEXT]
+Open the command picker used by shell widgets. The selected command is the
+only thing written to standard output.
+.TP
+.B histdx dedupe [--dry-run]
+Remove flat copies of commands a richer source already recorded.
+.TP
+.B histdx capture compact
+Ingest the hook spool and start a fresh one.
+.TP
+.B histdx bench [--events N]
+Measure a synthetic corpus in a temporary database.
+.TP
+.B histdx version
+Print the version.
+.SH OPTIONS
+.TP
+.B \-\-no-anim
+Disable the timeline reveal animation.
+.TP
+.B \-\-no-color
+Disable colour. Also honoured through NO_COLOR, CLICOLOR=0 and TERM=dumb.
+.TP
+.B \-\-agents
+Include commands run by AI coding agents. They are hidden by default.
+.TP
+.B \-\-version
+Print the version and exit.
+.TP
+.B \-h, \-\-help
+Print usage.
+.SH ENVIRONMENT
+.TP
+.B HISTDX_DATA_DIR
+Override the data directory. Defaults to
+.I ~/Library/Application Support/histdx
+on macOS and
+.I ${XDG_DATA_HOME:-~/.local/share}/histdx
+elsewhere.
+.TP
+.B HISTDX_SHOW_AGENTS
+Set to 1 to include AI-agent commands; same as
+.BR \-\-agents .
+.TP
+.B HISTFILE, BASH_HISTORY
+Override the zsh or bash history file.
+.TP
+.B ATUIN_DB
+Override the Atuin database path.
+.TP
+.B MCFLY_HISTORY_DB
+Override the McFly database path.
+.TP
+.B ZDOTDIR
+Where
+.B histdx init
+looks for zsh's .zshrc.
+.TP
+.B HISTDX_CAPTURE_MAX_BYTES
+Spool rotation threshold, default 8 MB.
+.SH FILES
+.TP
+.I ~/Library/Application Support/histdx/histdx.db
+Events, labels, guides, drafts and import cursors. Mode 0600.
+.TP
+.I ~/Library/Application Support/histdx/capture.log
+Append-only zsh hook spool. Mode 0600.
+.SH EXAMPLES
+.TP
+.B histdx init --write
+Install the zsh capture hook.
+.TP
+.B histdx guide save --last 25 "Install Postgres 17"
+Save the newest 25 commands as a guide.
+.TP
+.B histdx guide start "Install Postgres 17"
+Start a live guide; finish it later with
+.B histdx guide save
+and review the steps.
+.TP
+.B histdx guide show "Install Postgres 17" --script
+Print the guide's commands in order.
+.TP
+.B histdx guide export "Install Postgres 17" -o install.md
+Write the guide as Markdown.
+.SH SEE ALSO
+.BR atuin (1),
+.BR zsh (1)
+.PP
+Full documentation:
+.IR https://github.com/devinatencio/histdx

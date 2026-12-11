@@ -1,5 +1,7 @@
 /histdx
 /demobin
+/bin/
+/dist/
 *.db
 *.db-shm
 *.db-wal

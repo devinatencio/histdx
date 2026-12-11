@@ -33,6 +33,35 @@ histdx  ·  2,981 commands  ·  20 active days  ·  Nov 21 → Dec 10
 | **[Backup](docs/commands.md)** | JSONL export of events and labels; idempotent re-import |
 | **[Privacy](docs/capture.md#privacy)** | Local SQLite, `0600`, secrets scrubbed at ingest, no telemetry, no network |
 
+## Install
+
+macOS with Homebrew:
+
+```sh
+brew install devinatencio/tap/histdx
+```
+
+Linux from the release page:
+
+```sh
+# Debian / Ubuntu
+sudo dpkg -i histdx_0.19.0-1_amd64.deb
+# Fedora / RHEL / AlmaLinux
+sudo rpm -i histdx-0.19.0-1.x86_64.rpm
+```
+
+`arm64` packages are published alongside `amd64`. The packages install the
+`histdx` binary, man page and documentation; run `histdx init` afterwards if
+you want the zsh capture hook.
+
+From source:
+
+```sh
+git clone https://github.com/devinatencio/histdx.git
+cd histdx
+make install
+```
+
 ## Quick start
 
 ```sh
@@ -119,4 +148,32 @@ make snapshot    # render one frame (README art)
 ```
 
 Go 1.27 per `go.mod`. No cgo, no runtime dependencies. Bubble Tea v2 + Lip Gloss for the TUI, `modernc.org/sqlite` for storage.
+
+## Packaging
+
+Release artifacts are built by `scripts/release.sh` (also run from the tag
+workflow in `.github/workflows/release.yml`):
+
+```sh
+make release VERSION=0.19.0
+```
+
+It writes to `dist/`:
+
+- source tarball used by the Homebrew formula
+- macOS and Linux tarballs for `amd64` and `arm64`
+- `.deb` and `.rpm` packages for Linux `amd64` and `arm64`
+- `checksums.txt`
+
+`nfpm` is required for the Linux packages and works on macOS without
+`rpmbuild` or Docker. The Homebrew tap lives at
+[`devinatencio/homebrew-tap`](https://github.com/devinatencio/homebrew-tap).
+After the release workflow publishes the source tarball, refresh the formula's
+URL and checksum with:
+
+```sh
+./scripts/update-homebrew.sh 0.19.0
+```
+
+Then commit and push the tap.
 

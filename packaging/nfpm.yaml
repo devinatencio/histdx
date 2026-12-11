@@ -1,0 +1,96 @@
+# Shared nfpm configuration for local .deb and .rpm packages.
+#
+# The Makefile rewrites arch/version into dist/nfpm.yaml before packaging:
+#
+#   make package-nfpm                 # linux/amd64
+#   make package-nfpm PKG_ARCH=arm64  # linux/arm64
+#   make package-nfpm-all             # both
+#
+# nfpm is a single binary (https://nfpm.goreleaser.com), so the packages build
+# on macOS or Linux without rpmbuild, dpkg-deb or root.
+name: histdx
+arch: amd64
+platform: linux
+version: 0.19.0
+release: "1"
+section: utils
+priority: optional
+maintainer: Devin Atencio <devinatencio@users.noreply.github.com>
+vendor: Devin Atencio
+homepage: https://github.com/devinatencio/histdx
+license: MIT
+description: |
+  A time machine for your shell history: a calendar and timeline, search,
+  work sessions, weekly review, command catalog and named guides. Imports
+  zsh, bash, fish, Atuin and McFly history. Local-only, static, no telemetry.
+
+contents:
+  - src: dist/histdx
+    dst: /usr/bin/histdx
+    file_info:
+      mode: 0755
+  - src: docs/histdx.1
+    dst: /usr/share/man/man1/histdx.1
+    file_info:
+      mode: 0644
+  - src: README.md
+    dst: /usr/share/doc/histdx/README.md
+    file_info:
+      mode: 0644
+  - src: LICENSE
+    dst: /usr/share/doc/histdx/LICENSE
+    file_info:
+      mode: 0644
+  - src: docs/architecture.md
+    dst: /usr/share/doc/histdx/docs/architecture.md
+    file_info:
+      mode: 0644
+  - src: docs/capture.md
+    dst: /usr/share/doc/histdx/docs/capture.md
+    file_info:
+      mode: 0644
+  - src: docs/catalog.md
+    dst: /usr/share/doc/histdx/docs/catalog.md
+    file_info:
+      mode: 0644
+  - src: docs/commands.md
+    dst: /usr/share/doc/histdx/docs/commands.md
+    file_info:
+      mode: 0644
+  - src: docs/getting-started.md
+    dst: /usr/share/doc/histdx/docs/getting-started.md
+    file_info:
+      mode: 0644
+  - src: docs/guides.md
+    dst: /usr/share/doc/histdx/docs/guides.md
+    file_info:
+      mode: 0644
+  - src: docs/keyboard.md
+    dst: /usr/share/doc/histdx/docs/keyboard.md
+    file_info:
+      mode: 0644
+  - src: docs/search.md
+    dst: /usr/share/doc/histdx/docs/search.md
+    file_info:
+      mode: 0644
+  - src: docs/sessions.md
+    dst: /usr/share/doc/histdx/docs/sessions.md
+    file_info:
+      mode: 0644
+  - src: docs/timeline.md
+    dst: /usr/share/doc/histdx/docs/timeline.md
+    file_info:
+      mode: 0644
+  - src: docs/troubleshooting.md
+    dst: /usr/share/doc/histdx/docs/troubleshooting.md
+    file_info:
+      mode: 0644
+  - src: docs/use-cases.md
+    dst: /usr/share/doc/histdx/docs/use-cases.md
+    file_info:
+      mode: 0644
+
+rpm:
+  group: Applications/System
+  summary: A time machine for your shell history
+  packager: Devin Atencio <devinatencio@users.noreply.github.com>

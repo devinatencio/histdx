@@ -8,8 +8,25 @@
 
 ## Install
 
+macOS with Homebrew:
+
 ```sh
-git clone <repo> && cd histdx
+brew install devinatencio/tap/histdx
+```
+
+Linux from the release page (use `arm64` on ARM):
+
+```sh
+# Debian / Ubuntu
+sudo dpkg -i histdx_0.19.0-1_amd64.deb
+# Fedora / RHEL / AlmaLinux
+sudo rpm -i histdx-0.19.0-1.x86_64.rpm
+```
+
+From source:
+
+```sh
+git clone https://github.com/devinatencio/histdx.git && cd histdx
 make install          # go install .
 # or
 make build && ./histdx
