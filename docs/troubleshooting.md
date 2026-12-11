@@ -177,9 +177,13 @@ histdx guide save
 
 Under 56 days of data, a calendar would be almost entirely empty, so histdx uses a full-width daily pulse. The calendar appears once the span justifies it.
 
+## I may have stored a secret
+
+`histdx secrets` scans stored commands, labels, guides and the raw spool with the current rules. Add `--details` for the full masked command (wrapped), length and fingerprint; add `--peek` to reveal only the first/last few characters of long values. `--apply` backs up the database, rewrites matches, re-keys dedupe and purges the spool. `--sources` also reports secrets in zsh/bash/fish/McFly history and Atuin read-only; histdx does not modify those files. See [CLI reference](commands.md#histdx-secrets---details---peek---sources---json).
+
 ## The spool is large
 
-`capture.log` rotates at 8 MB (`HISTDX_CAPTURE_MAX_BYTES` to change). A previous generation (`capture.log.1`) is kept until the next launch to catch writes that were in flight during rotation. `histdx capture compact` forces a rotation now. Raw spool text is discarded on rotation; the database keeps the redacted copy.
+`capture.log` rotates at 8 MB (`HISTDX_CAPTURE_MAX_BYTES` to change). A previous generation (`capture.log.1`) is kept until the next launch to catch writes that were in flight during rotation. `histdx capture compact` forces a rotation now, and the background importer rotates after every `import --quiet`. Raw spool text is discarded on the next ingest after rotation; the database keeps the redacted copy. `histdx secrets --apply` ingests and purges both generations in one step.
 
 Deleting `capture.log` while a shell has it open is safe for that shell (appends recreate it), but unread bytes are lost. Use `histdx capture compact` instead.
 

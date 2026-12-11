@@ -11,7 +11,7 @@
 name: histdx
 arch: amd64
 platform: linux
-version: 0.20.9
+version: 0.21.0
 release: "1"
 section: utils
 priority: optional

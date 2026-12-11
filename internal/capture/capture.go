@@ -191,6 +191,19 @@ func Ingest(db *store.DB) (int, error) { return ingest(db, false) }
 // raw command text once it is safely stored.
 func Compact(db *store.DB) (int, error) { return ingest(db, true) }
 
+// CompactAndPurge ingests the spool, rotates it and drains the previous
+// generation in the same call, so no raw command text remains on disk. It is
+// for an explicit privacy cleanup; a command being written during the rotation
+// can still be lost, which is why the background importer uses Compact.
+func CompactAndPurge(db *store.DB) (int, error) {
+	n, err := ingest(db, true)
+	if err != nil {
+		return n, err
+	}
+	m, err := drainOld(db)
+	return n + m, err
+}
+
 func ingest(db *store.DB, force bool) (int, error) {
 	total := 0
 

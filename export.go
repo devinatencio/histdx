@@ -33,6 +33,7 @@ type exportEvent struct {
 	Redacted   bool   `json:"redacted,omitempty"`
 	Agent      bool   `json:"agent,omitempty"`
 	Approx     bool   `json:"approx,omitempty"`
+	ApproxOcc  int    `json:"approx_occ,omitempty"`
 }
 
 type exportLabel struct {
@@ -65,18 +66,22 @@ func exportTo(db *store.DB, w io.Writer) (exportCounts, error) {
 		return c, err
 	}
 	for _, e := range evs {
+		// Defence in depth for databases written before a rule existed: the
+		// stored row may still contain a value current rules would mask.
+		cmd, changed := redact.Scrub(e.Cmd)
 		if err := enc.Encode(exportEvent{
 			Type:       "event",
 			TS:         e.TS,
-			Cmd:        e.Cmd,
+			Cmd:        cmd,
 			CWD:        e.CWD,
 			Exit:       e.Exit,
 			DurationMS: e.DurationMS,
 			Host:       e.Host,
 			Source:     e.Source,
-			Redacted:   e.Redacted,
+			Redacted:   e.Redacted || changed,
 			Agent:      e.Agent,
 			Approx:     e.Approx,
+			ApproxOcc:  e.ApproxOcc,
 		}); err != nil {
 			return c, err
 		}
@@ -87,11 +92,13 @@ func exportTo(db *store.DB, w io.Writer) (exportCounts, error) {
 		return c, err
 	}
 	for _, l := range ls {
+		signature, _ := redact.Scrub(l.Signature)
+		template, _ := redact.Scrub(l.Template)
 		if err := enc.Encode(exportLabel{
 			Type:      "label",
 			Name:      l.Name,
-			Signature: l.Signature,
-			Template:  l.Template,
+			Signature: signature,
+			Template:  template,
 			CreatedAt: l.CreatedAt,
 		}); err != nil {
 			return c, err
@@ -180,6 +187,7 @@ func importFrom(db *store.DB, r io.Reader) (exportCounts, int, error) {
 				Redacted:   er.Redacted || changed,
 				Agent:      er.Agent,
 				Approx:     er.Approx,
+				ApproxOcc:  er.ApproxOcc,
 			})
 			if len(batch) >= 1000 {
 				if err := flush(); err != nil {

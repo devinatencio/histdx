@@ -36,7 +36,7 @@ histdx  ·  2,981 commands  ·  20 active days  ·  Nov 21 → Dec 10
 | **[Capture](docs/capture.md)** | Zero-fork zsh hook, or import Atuin; cwd, exit code, duration; untimed shell history imported with estimated time |
 | **[Retention](docs/capture.md#automatic-import)** | Background launchd/systemd import every 15 minutes, so a capped shell file cannot roll over first |
 | **[Backup](docs/commands.md)** | JSONL export of events and labels; idempotent re-import |
-| **[Privacy](docs/capture.md#privacy)** | Local SQLite, `0600`, secrets scrubbed at ingest, no telemetry, no network |
+| **[Privacy](docs/capture.md#privacy)** | Local SQLite, `0600`, secrets scrubbed at ingest, `histdx secrets` scan/scrub for existing rows, no telemetry, no network |
 
 ## Install
 
@@ -50,9 +50,9 @@ Linux from the release page:
 
 ```sh
 # Debian / Ubuntu
-sudo dpkg -i histdx_0.20.9-1_amd64.deb
+sudo dpkg -i histdx_0.21.0-1_amd64.deb
 # Fedora / RHEL / AlmaLinux
-sudo rpm -i histdx-0.20.9-1.x86_64.rpm
+sudo rpm -i histdx-0.21.0-1.x86_64.rpm
 ```
 
 `arm64` packages are published alongside `amd64`. The packages install the
@@ -84,6 +84,16 @@ histdx
 ```
 
 Using **Atuin** already? Do not run both recorders. Install Atuin, run `histdx init --remove`, and `histdx` will import Atuin's database instead — see **[Capture](docs/capture.md)**.
+
+Typed a credential before the rules could catch it, or upgraded from an older build? Scan what is already stored:
+
+```sh
+histdx secrets                 # summary, read-only
+histdx secrets --details       # full masked command, length and fingerprint
+histdx secrets --details --peek # first/last few characters of long values
+histdx secrets --apply         # back up, scrub the database, purge the raw spool
+histdx secrets --sources       # also report secrets in shell/Atuin files, read-only
+```
 
 Atuin also records commands run by AI coding agents. `histdx` imports them but tags them and hides them from the timeline, search and picker by default; start it with `--agents` (or `HISTDX_SHOW_AGENTS=1`) to include them.
 
@@ -147,14 +157,14 @@ capture block is replaced the next time you run `histdx init --write`.
 | [Capture](docs/capture.md) | hook, Atuin, flat files, spool rotation, privacy |
 | [Background import](docs/service.md) | launchd/systemd schedule, logs, status, cron fallback |
 | [Keyboard reference](docs/keyboard.md) | every key on every screen |
-| [CLI reference](docs/commands.md) | every command and flag, including `snapshot` |
+| [CLI reference](docs/commands.md) | every command and flag, including `snapshot` and `secrets` |
 | [Use cases](docs/use-cases.md) | eight concrete workflows |
 | [Architecture](docs/architecture.md) | packages, schema, pipeline, performance |
 | [Troubleshooting](docs/troubleshooting.md) | the questions everyone asks |
 
 ## Status
 
-`histdx` is a working v0.20 with tests for the import pipeline, redaction, sessions, search, labels, slots, guides, background import, and the TUI flows. It is not a history *recorder* in competition with Atuin: it is the lens. Sync, LLM narration and Windows are deliberate non-features for now — see [Limits](docs/troubleshooting.md#limits).
+`histdx` is a working v0.21 with tests for the import pipeline, redaction, sessions, search, labels, slots, guides, background import, and the TUI flows. It is not a history *recorder* in competition with Atuin: it is the lens. Sync, LLM narration and Windows are deliberate non-features for now — see [Limits](docs/troubleshooting.md#limits).
 
 ## Feedback
 
@@ -177,7 +187,7 @@ Release artifacts are built by `scripts/release.sh` (also run from the tag
 workflow in `.github/workflows/release.yml`):
 
 ```sh
-make release VERSION=0.20.9
+make release VERSION=0.21.0
 ```
 
 It writes to `dist/`:
@@ -194,7 +204,7 @@ After the release workflow publishes the source tarball, refresh the formula's
 URL and checksum with:
 
 ```sh
-./scripts/update-homebrew.sh 0.20.9
+./scripts/update-homebrew.sh 0.21.0
 ```
 
 Then commit and push the tap.

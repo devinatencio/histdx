@@ -21,11 +21,12 @@ Every reader (TUI, `stats`, `doctor`, `review`, `snapshot`) builds the same in-m
 
 | Package | Responsibility |
 | --- | --- |
-| `internal/store` | SQLite schema, insert/query, labels, guides, meta, hook ingest (flat-duplicate replacement) |
-| `internal/sources` | zsh/bash/fish/McFly/Atuin parsers, cross-source dedupe, fingerprints, Atuin cursor |
-| `internal/capture` | spool format, escaping, offset ingest, rotation, redaction at ingest |
+| `internal/store` | SQLite schema, insert/query, labels, guides, meta, hook ingest (flat-duplicate replacement), in-place text scrub |
+| `internal/sources` | zsh/bash/fish/McFly/Atuin parsers, cross-source dedupe, fingerprints, Atuin cursor, read-only scan for `histdx secrets` |
+| `internal/capture` | spool format, escaping, offset ingest, rotation, redaction at ingest, purge |
 | `internal/shellhook` | zsh block generation, install/uninstall, shell + rc detection |
-| `internal/redact` | credential patterns, applied before insertion |
+| `internal/redact` | credential patterns, rule version, applied before insertion and on rescans |
+| `internal/secrets` | retrospective scan of stored text, spool and source files; backup-and-scrub orchestration |
 | `internal/analyze` | index building: days, levels, clusters/families, sessions, reviews, search, template slots |
 | `internal/guide` | guide derivation from events/sessions, Markdown and script rendering |
 | `internal/tui` | Bubble Tea model, screens, keymaps, theme, rendering |
@@ -36,7 +37,7 @@ Every reader (TUI, `stats`, `doctor`, `review`, `snapshot`) builds the same in-m
 ```sql
 events(
   id, ts, cmd, cwd, exit, duration_ms, host, source,
-  redacted, agent, approx, dedupe UNIQUE
+  redacted, agent, approx, approx_occ, dedupe UNIQUE
 )
 labels(
   id, name UNIQUE, signature UNIQUE, template, created_at
@@ -61,8 +62,8 @@ meta(key PRIMARY KEY, value)
 - `agent = 1` marks a command recorded by an AI coding agent; those rows are stored and exported but hidden from the default index.
 - `approx = 1` marks a timestamp estimated from the history file mtime (bash without `HISTTIMEFORMAT`, zsh without `EXTENDED_HISTORY`). The command is real; only its time is a guess.
 - `exit = -1` means unknown; `duration_ms = -1` means unknown.
-- `dedupe` is a hash of source, timestamp, command, cwd, host.
-- `meta` holds the capture offset, rotated offset, flat fingerprint, Atuin row cursor and one-time agent backfill marker.
+- `dedupe` is a hash of source, timestamp, command, cwd, host; estimated flat events also include their occurrence (`approx_occ`) so a shifting file mtime does not create duplicates.
+- `meta` holds the capture offset, rotated offset, flat fingerprint, Atuin row cursor, one-time agent backfill marker and the redaction rule version last scanned.
 - `guide_steps` copies commands rather than referencing event ids, so a guide survives event cleanup.
 - `guide_drafts` holds the single open guide; `guide_draft_steps` keeps both included and dropped steps so review edits survive leaving the screen.
 
@@ -76,6 +77,16 @@ meta(key PRIMARY KEY, value)
 6. **Store** the new fingerprints/cursors only after a successful insert. A change during the read causes another import next time, never a silently skipped tail.
 
 The hook spool is ingested after flat files, so its richer rows win.
+
+## Retrospective scrub
+
+Redaction at ingest only protects rows written after a rule exists. `histdx secrets` rescans the stored text with the current rule set:
+
+1. **Scan** event commands, label signatures/templates, guide notes/steps, draft steps, `capture.log` and `capture.log.1`; `--sources` also parses shell history and Atuin read-only.
+2. **Report** counts and masked previews, never the recovered value.
+3. **Apply** (opt-in) writes a `VACUUM INTO` backup, rewrites changed text in one transaction, sets `redacted`, re-keys `dedupe`, drops events that collapse to the same masked command, checkpoints and vacuums, then purges both spool generations.
+
+Label signatures that collide after masking are left untouched and reported instead of silently merging user labels. `histdx doctor` compares `meta.scrub_redact_version` with the compiled rule version and nudges until a clean scan records it.
 
 ## In-memory index
 
@@ -102,7 +113,7 @@ Design rules:
 
 ## Export and import
 
-`histdx export` streams a JSONL document: a versioned header, events, labels. Ids and cursors are omitted. `histdx import --file` batches events through the same insert rule (so re-import is idempotent) and merges labels additively, with existing signatures/names winning. Commands are re-scrubbed on import.
+`histdx export` streams a JSONL document: a versioned header, events, labels. Ids and cursors are omitted. Commands are scrubbed again on export, so a database written before a rule existed does not leak through a backup file. `histdx import --file` batches events through the same insert rule (so re-import is idempotent) and merges labels additively, with existing signatures/names winning. Commands are re-scrubbed on import as well.
 
 Guides are not part of the JSONL document yet; `histdx guide export` writes portable Markdown. The event `agent` flag is preserved by `export`/`import`.
 

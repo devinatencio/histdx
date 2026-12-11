@@ -254,6 +254,24 @@ func TestRotationBoundsSpoolAndKeepsLateWrites(t *testing.T) {
 	}
 }
 
+func TestCompactAndPurgeRemovesRawText(t *testing.T) {
+	db, dir := newTestDB(t)
+	appendSpool(t, dir, Format(Record{TS: time.Now().Unix(), Cmd: "export TOKEN=secret"})+"\n")
+	if _, err := CompactAndPurge(db); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, FileName+".1")); !os.IsNotExist(err) {
+		t.Fatal("raw rotated generation still exists")
+	}
+	if fi, err := os.Stat(filepath.Join(dir, FileName)); err != nil || fi.Size() != 0 {
+		t.Fatalf("active spool not empty: %v", err)
+	}
+	evs, _ := db.Load()
+	if len(evs) != 1 || evs[0].Cmd != "export TOKEN=[redacted]" {
+		t.Fatalf("event not ingested and redacted: %+v", evs)
+	}
+}
+
 func TestCompactRotatesSmallSpool(t *testing.T) {
 	db, dir := newTestDB(t)
 	appendSpool(t, dir, Format(Record{TS: time.Now().Unix(), Cmd: "ls"})+"\n")

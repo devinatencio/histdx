@@ -125,9 +125,32 @@ Flat files are re-read only when their size/mtime changes, and imports are idemp
 
 - Everything is local: one SQLite file, `0600`, and the spool, `0600`.
 - No telemetry, no network calls, no account.
-- **Redaction happens before insertion**, never at display time. It masks AWS keys, GitHub/OpenAI/Slack tokens, JWTs, Google API keys, private key blocks, credentials in URLs, query-string tokens, environment variables ending in `KEY`/`TOKEN`/`SECRET`/`PASSWORD`, `--password …`, `Authorization: Bearer …`, and `curl -u user:pass`.
+- **Redaction happens before insertion**, never at display time. It masks AWS keys, GitHub/GitLab/npm/Stripe/OpenAI/Slack tokens, JWTs, Google API keys, webhook and bot URLs, private key blocks, credentials in URLs, query-string tokens, credential-named environment variables, `password: …`, `--password …`, `Authorization: Bearer …`, `curl -u user:pass`, `mysql -p…`, `sshpass -p`, and similar shapes.
 - Scrubbed commands are marked in the detail pane; `histdx doctor` counts them.
-- The spool contains raw text until it is ingested and rotated; it is `0600`, never uploaded, and bounded at roughly two generations of 8 MB.
+- Rules improve over time, but old rows are not silently rewritten. `histdx secrets` scans stored events, labels, guides and the spool with the current rules; `histdx secrets --details` shows the full masked command plus a length/fingerprint, and `--peek` reveals only the first/last few characters of long values. `histdx secrets --apply` backs up the database, rewrites matches, re-keys dedupe and vacuums. `--sources` scans shell history and Atuin read-only. See **[CLI reference](commands.md#histdx-secrets---details---peek---sources---json)**.
+- `histdx doctor` keeps showing a `secrets` finding until a clean scan or `--apply` records the current rule version.
+- The spool contains raw text until it is ingested and rotated; it is `0600`, never uploaded, and bounded at roughly two generations of 8 MB. The background importer rotates it after every import, and `histdx capture compact` or `histdx secrets --apply` drops it immediately.
 - Atuin's sync is optional and end-to-end encrypted; histdx never syncs anything.
+
+### How masking works
+
+Masking replaces the credential value, not the command:
+
+```text
+export AWS_SECRET_ACCESS_KEY=[redacted]
+mysql -p[redacted] -u root app
+curl -H 'Authorization: Bearer [redacted]' https://api.example.com
+```
+
+- The stored value is the masked string. `[redacted]` is the normal marker; a private-key block becomes `[redacted private key]`.
+- The same pass runs at hook ingest, flat-file/Atuin import, `histdx run`, export and import, and `histdx secrets --apply`.
+- The TUI detail pane and `histdx secrets --details` show the **masked** command. The detail output prints the full command, wrapped, plus the value length and a short SHA-256 fingerprint.
+- `histdx secrets --details --peek` adds only the first/last three characters of values at least 16 characters long (four for 24+). The middle is never printed. Short values are never peeked.
+- `--json` contains the same masked command, context, length and fingerprint; it does not contain the recovered value.
+- `histdx secrets --apply` is the only operation that writes a raw copy: the backup database it creates before scrubbing still contains the original values. Delete it when you have verified the scrub.
+- `--sources` reads shell history and Atuin but never masks or rewrites those files; it only reports what is there.
+- Capturing a command with a leading space skips it entirely. Detection remains heuristic: an arbitrary bare value such as `echo hunter2`, an unknown token format, or a secret split across lines may not be recognised.
+
+See **[CLI reference](commands.md#histdx-secrets---details---peek---sources---json)** for the scan and apply commands.
 
 Next: **[Keyboard reference](keyboard.md)**.

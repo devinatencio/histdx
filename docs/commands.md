@@ -75,7 +75,7 @@ On macOS it writes a launchd user agent (`~/Library/LaunchAgents/dev.devinatenci
 histdx import --quiet
 ```
 
-The interval defaults to 15 minutes. On a headless server without a user systemd session, use cron instead:
+After a successful import the service also rotates the capture spool, so raw command text does not sit in `capture.log` until the 8 MB threshold. The interval defaults to 15 minutes. On a headless server without a user systemd session, use cron instead:
 
 ```cron
 */15 * * * * /usr/bin/histdx import --quiet
@@ -93,7 +93,35 @@ Writes a streaming JSONL export: a header, one object per event, one per label. 
 {"type":"label","name":"deploy","signature":"docker compose up","template":"..."}
 ```
 
-Ids and local cursors are not included; re-import is idempotent via the normal dedupe key. Existing labels win over imported ones (the conflicting label is reported as skipped). Commands are re-scrubbed on import as defence in depth.
+Ids and local cursors are not included; re-import is idempotent via the normal dedupe key. Existing labels win over imported ones (the conflicting label is reported as skipped). Commands are re-scrubbed on export and on import.
+
+### `histdx secrets [--details] [--peek] [--sources] [--json]`
+
+Scans data histdx already owns for values that the current redaction rules would mask: event commands, label signatures and templates, guide notes and steps, open-draft steps, and the raw capture spool (`capture.log` and `capture.log.1`). The default is read-only.
+
+| Flag | Effect |
+| --- | --- |
+| *(none)* | summary per area; no writes |
+| `--details`, `-v` | print the full masked command (wrapped), value length, and fingerprint; long commands also get a match-window line |
+| `--peek` | with `--details`, show the first/last 3 characters of a value at least 16 characters long (4 for 24+); never the middle |
+| `--sources` | also scan zsh, bash, fish, McFly and Atuin read-only |
+| `--json` | machine-readable report |
+| `--apply` | scrub histdx's database and purge the raw spool |
+
+`--apply` writes a consistent backup next to the database (`<name>.secrets-YYYYMMDD-HHMMSS.db`, mode `0600`) before its first write, then:
+
+- rewrites matching event commands and re-keys `dedupe` so re-imports stay idempotent;
+- drops events that collapse into the same masked command at the same time/source/cwd;
+- rewrites label templates/signatures and guide commands/notes; a label whose masked signature collides with another is reported as skipped;
+- checkpoints and vacuums the database, then purges both spool generations (even when no rule matched, because the spool is raw by design).
+
+The backup still contains the original values — delete it when you are done. `--sources` never modifies shell history or Atuin's database; it only reports what it finds there and prints the file path.
+
+`--details` prints the full masked command, wrapped across lines, so long commands are not hidden by a fixed preview length. For long commands it also prints a short match window around the rule hit. It shows the value length and a short SHA-256 fingerprint; `--peek` adds the first/last few characters of long values. The middle is never printed, which makes `--peek` useful for recognising a key without putting the whole credential in terminal scrollback. Short values are never peeked.
+
+Detection is deliberately heuristic, so a bare value such as `echo hunter2` cannot be recognised; the reliable control remains not putting secrets on command lines and using the shell's leading-space convention to keep a command out of capture.
+
+`histdx doctor` shows `secrets` until the database has been scanned with the current rule version. A clean scan (or `--apply`) records that version in `meta`.
 
 ### `histdx doctor`
 

@@ -93,6 +93,7 @@ No productivity score, no streak guilt — just the shape of the work.
 ## 8. Auditing what was captured — capture: any
 
 - `histdx doctor` shows what sources contributed, how many commands were scrubbed, and whether context is being recorded.
+- `histdx secrets --details` finds values the current rules would mask in existing rows, labels, guides and the spool. `--apply` backs up and rewrites them; `--sources` also scans shell/Atuin files read-only.
 - Search for a token you may have typed (`export`, `token`, `password`) and confirm the value is `[redacted]` in the detail pane.
 - `histdx capture compact` discards raw spool text immediately.
 

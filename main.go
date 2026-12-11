@@ -15,6 +15,7 @@ import (
 	"github.com/devinatencio/histdx/internal/analyze"
 	"github.com/devinatencio/histdx/internal/capture"
 	"github.com/devinatencio/histdx/internal/runs"
+	"github.com/devinatencio/histdx/internal/secrets"
 	"github.com/devinatencio/histdx/internal/shellhook"
 	"github.com/devinatencio/histdx/internal/sources"
 	"github.com/devinatencio/histdx/internal/store"
@@ -23,7 +24,7 @@ import (
 
 // version is a variable so release builds can set it with -ldflags
 // "-X main.version=...". The value here is the development default.
-var version = "0.20.9"
+var version = "0.21.0"
 
 func main() {
 	args, noAnim := parseFlags(os.Args[1:])
@@ -49,6 +50,8 @@ func main() {
 		runExport(db, args[1:])
 	case "doctor":
 		runDoctor(db)
+	case "secrets":
+		runSecrets(db, args[1:])
 	case "init":
 		runInit(db, args[1:])
 	case "label", "labels":
@@ -127,6 +130,8 @@ usage:
   histdx service status | uninstall
   histdx export [-o FILE]              write a JSONL export of events and labels
   histdx doctor       check how much history you are actually keeping
+  histdx secrets [--details] [--peek] [--sources]   scan stored history for secrets
+  histdx secrets --apply      scrub the database and raw spool (backs up first)
   histdx stats        print a plain-text summary
   histdx review       what you did today (--week for the week, --day YYYY-MM-DD)
   histdx label list   list named command families
@@ -236,6 +241,12 @@ func importAndReport(db *store.DB, forceFlat, quiet bool) error {
 	// Ingest after the flat files: hook events replace flat duplicates.
 	hookN := ingestCapture(db)
 	if quiet {
+		// A background import is a good moment to rotate the spool. Otherwise
+		// raw command text sits in capture.log until the 8 MB threshold, long
+		// after the redacted copy is safely in SQLite.
+		if _, err := capture.Compact(db); err != nil {
+			fmt.Fprintf(os.Stderr, "histdx: capture compact: %v\n", err)
+		}
 		return nil
 	}
 	agentN, _ := db.AgentCount()
@@ -568,6 +579,11 @@ func runDoctor(db *store.DB) {
 	}
 	if ix.Redacted > 0 {
 		fmt.Printf("  %-12s %d commands (tokens, passwords, keys)\n", "scrubbed", ix.Redacted)
+	}
+	if len(ix.Events) > 0 {
+		if v, _ := db.Meta(store.ScrubVersionKey); v != strconv.Itoa(secrets.Version) {
+			fmt.Printf("  %-12s %s\n", "secrets", dim("run `histdx secrets` to scan stored history with the current rules"))
+		}
 	}
 	if n, _ := db.ApproxCount(); n > 0 {
 		fmt.Printf("  %-12s %d commands (no shell timestamps; file mtime)\n", "estimated", n)
@@ -1194,6 +1210,11 @@ func doctorNotes(db *store.DB, ix *analyze.Index) []string {
 	}
 	if ix.Redacted > 0 {
 		out = append(out, fmt.Sprintf("%d commands had secrets scrubbed at capture", ix.Redacted))
+	}
+	if len(ix.Events) > 0 {
+		if v, _ := db.Meta(store.ScrubVersionKey); v != strconv.Itoa(secrets.Version) {
+			out = append(out, "secrets scan pending — run `histdx secrets`")
+		}
 	}
 	if n, _ := db.ApproxCount(); n > 0 {
 		out = append(out, fmt.Sprintf("%d commands have estimated timestamps — add HISTTIMEFORMAT='%%s' for exact times", n))

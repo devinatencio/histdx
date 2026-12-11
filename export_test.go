@@ -80,6 +80,32 @@ func TestExportImportRoundTrip(t *testing.T) {
 	}
 }
 
+func TestExportRescrubsLegacyRows(t *testing.T) {
+	src, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	if _, err := src.Insert([]store.Event{{
+		TS: 1795304618, Cmd: "export DB_PASS=hunter2", CWD: "/tmp/a", Source: "zsh",
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := src.SaveLabel(store.Label{Name: "deploy", Signature: "export TOKEN=labelsecret", Template: "echo password: labelsecret"}); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if _, err := exportTo(src, &buf); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(buf.String(), "hunter2") || strings.Contains(buf.String(), "labelsecret") {
+		t.Fatalf("export leaked a legacy secret:\n%s", buf.String())
+	}
+	if !strings.Contains(buf.String(), "[redacted]") || !strings.Contains(buf.String(), `"redacted":true`) {
+		t.Fatalf("export did not mark the scrubbed row:\n%s", buf.String())
+	}
+}
+
 func TestImportRejectsBadHeader(t *testing.T) {
 	db, _ := store.Open(":memory:")
 	defer db.Close()
@@ -114,6 +140,36 @@ func TestImportSkipsGarbageAndRedacts(t *testing.T) {
 	evs, _ := db.Load()
 	if len(evs) != 1 || !evs[0].Redacted || strings.Contains(evs[0].Cmd, "supersecretvalue") {
 		t.Fatalf("import did not redact: %+v", evs)
+	}
+}
+
+func TestExportPreservesApproxOccurrence(t *testing.T) {
+	src, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	if _, err := src.Insert([]store.Event{{
+		TS: 1795304618, Cmd: "make build", CWD: "/tmp/a", Source: "zsh",
+		Approx: true, ApproxOcc: 4,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if _, err := exportTo(src, &buf); err != nil {
+		t.Fatal(err)
+	}
+	dst, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dst.Close()
+	if _, _, err := importFrom(dst, bytes.NewReader(buf.Bytes())); err != nil {
+		t.Fatal(err)
+	}
+	evs, _ := dst.Load()
+	if len(evs) != 1 || !evs[0].Approx || evs[0].ApproxOcc != 4 {
+		t.Fatalf("approx occurrence lost: %+v", evs)
 	}
 }
 

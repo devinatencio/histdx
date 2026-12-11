@@ -1,4 +1,4 @@
-.TH HISTDX 1 "2026-12-11" "histdx 0.20.9" "User Commands"
+.TH HISTDX 1 "2026-12-11" "histdx 0.21.0" "User Commands"
 .SH NAME
 histdx \- a time machine for your shell history
 .SH SYNOPSIS
@@ -16,7 +16,9 @@ that keep an ordered install or deploy sequence.
 .PP
 Nothing leaves the machine. The database is a local SQLite file with mode
 0600, credentials are scrubbed at ingest, and there is no telemetry or network
-access.
+access. Existing rows can be rescanned with
+.B histdx secrets
+after the rules improve.
 .PP
 Run
 .B histdx
@@ -37,6 +39,19 @@ estimated flat history with --reset-approx.
 .TP
 .B histdx export [\-o FILE]
 Write a JSONL export of events and labels.
+.TP
+.B histdx secrets [--details] [--peek] [--sources] [--json]
+Scan stored commands, labels, guides and the raw capture spool for values the
+current redaction rules would mask.
+.B --details
+shows the full masked command (wrapped), length and fingerprint;
+.B --peek
+adds the first/last few characters of long values. With
+.B --sources
+also scan zsh, bash, fish, McFly and Atuin read-only.
+.B --apply
+backs up the database, rewrites matches and re-keys dedupe, then purges the raw
+spool.
 .TP
 .B histdx service install [--interval 15m] [--bin PATH]
 Install a launchd user agent (macOS) or systemd user timer (Linux) that

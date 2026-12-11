@@ -18,9 +18,9 @@ Linux from the release page (use `arm64` on ARM):
 
 ```sh
 # Debian / Ubuntu
-sudo dpkg -i histdx_0.20.9-1_amd64.deb
+sudo dpkg -i histdx_0.21.0-1_amd64.deb
 # Fedora / RHEL / AlmaLinux
-sudo rpm -i histdx-0.20.9-1.x86_64.rpm
+sudo rpm -i histdx-0.21.0-1.x86_64.rpm
 ```
 
 From source:
@@ -131,6 +131,19 @@ It reports:
 - findings and exact fixes
 
 `histdx doctor` is also where the "only N days tracked" warning comes from. It is based on your data span, not your configuration; see [Troubleshooting](troubleshooting.md#why-only-n-days).
+
+## Existing history and secrets
+
+Credential-looking values are scrubbed before insertion, but rules improve and older rows are not rewritten automatically. Scan what is already stored:
+
+```sh
+histdx secrets                 # summary, read-only
+histdx secrets --details       # masked matches and rule names
+histdx secrets --apply         # back up, scrub the database, purge the raw spool
+histdx secrets --sources       # also report shell/Atuin matches, read-only
+```
+
+`--details` shows the full masked command (wrapped), value length, and fingerprint; add `--peek` to reveal only the first/last few characters of a long value. `--apply` writes a private backup first; delete it when you have verified the scrub. The backup still contains the original values. See [CLI reference](commands.md#histdx-secrets---details---peek---sources---json).
 
 ## The five-minute tour
 

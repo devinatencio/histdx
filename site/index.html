@@ -224,7 +224,7 @@
       <div class="card"><div class="ico">◷</div><h3>Sessions &amp; review</h3><p>Work grouped by project and time gap, with retries and measured time. Copy a day or paste a week into standup.</p><div class="tagline">v review · tab week</div></div>
       <div class="card"><div class="ico">☰</div><h3>Catalog</h3><p>Command families derived from real use, success rates, curated labels, templates and <code>{slot}</code> pickers.</p><div class="tagline">c catalog · l label</div></div>
       <div class="card"><div class="ico">✦</div><h3>Guides</h3><p>Save a session or the last N commands as a named, ordered runbook. Review it, drop noise, mark optional steps and add notes.</p><div class="tagline">b guides · y copy script</div></div>
-      <div class="card"><div class="ico">◈</div><h3>Private by construction</h3><p>One local SQLite file, mode 0600, secrets scrubbed at ingest. No account, no telemetry, no network calls.</p><div class="tagline">local-only · deterministic</div></div>
+      <div class="card"><div class="ico">◈</div><h3>Private by construction</h3><p>One local SQLite file, mode 0600, secrets scrubbed at ingest. <code>histdx secrets</code> rescans and scrubs existing rows and the raw spool. No account, no telemetry, no network calls.</p><div class="tagline">local-only · deterministic</div></div>
     </div>
   </section>
 
@@ -308,8 +308,8 @@ installed and loaded
       <div class="install-card">
         <h3>Linux</h3>
         <div class="sub">.deb / .rpm · amd64 &amp; arm64</div>
-        <div class="copy"><code>sudo rpm -i histdx-0.20.9-1.x86_64.rpm</code><button data-copy="sudo rpm -i histdx-0.20.9-1.x86_64.rpm" type="button">copy</button></div>
-        <p class="sub" style="margin-top:12px">Or <code>sudo dpkg -i histdx_0.20.9-1_amd64.deb</code>. Packages are on the <a href="https://github.com/devinatencio/histdx/releases">release page</a>.</p>
+        <div class="copy"><code>sudo rpm -i histdx-0.21.0-1.x86_64.rpm</code><button data-copy="sudo rpm -i histdx-0.21.0-1.x86_64.rpm" type="button">copy</button></div>
+        <p class="sub" style="margin-top:12px">Or <code>sudo dpkg -i histdx_0.21.0-1_amd64.deb</code>. Packages are on the <a href="https://github.com/devinatencio/histdx/releases">release page</a>.</p>
       </div>
       <div class="install-card">
         <h3>Source</h3>

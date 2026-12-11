@@ -191,6 +191,10 @@ func Open(path string) (*DB, error) {
 		h.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
+	if err := ensureColumn(h, "events", "approx_occ", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+		h.Close()
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
 	if path != ":memory:" {
 		_ = os.Chmod(path, 0o600)
 	}
@@ -209,6 +213,7 @@ const schema = `CREATE TABLE IF NOT EXISTS events (
   redacted    INTEGER NOT NULL DEFAULT 0,
   agent       INTEGER NOT NULL DEFAULT 0,
   approx      INTEGER NOT NULL DEFAULT 0,
+  approx_occ  INTEGER NOT NULL DEFAULT 0,
   dedupe      TEXT    NOT NULL UNIQUE
 );
 CREATE INDEX IF NOT EXISTS idx_events_ts ON events(ts);
@@ -525,8 +530,8 @@ func (d *DB) Insert(events []Event) (int, error) {
 	}
 	defer tx.Rollback()
 	stmt, err := tx.Prepare(`INSERT OR IGNORE INTO events
-		(ts, cmd, cwd, exit, duration_ms, host, source, redacted, agent, approx, dedupe)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+		(ts, cmd, cwd, exit, duration_ms, host, source, redacted, agent, approx, approx_occ, dedupe)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 	if err != nil {
 		return 0, err
 	}
@@ -534,7 +539,7 @@ func (d *DB) Insert(events []Event) (int, error) {
 	n := 0
 	for _, e := range events {
 		key := dedupeKey(e)
-		res, err := stmt.Exec(e.TS, e.Cmd, e.CWD, e.Exit, e.DurationMS, e.Host, e.Source, boolInt(e.Redacted), boolInt(e.Agent), boolInt(e.Approx), key)
+		res, err := stmt.Exec(e.TS, e.Cmd, e.CWD, e.Exit, e.DurationMS, e.Host, e.Source, boolInt(e.Redacted), boolInt(e.Agent), boolInt(e.Approx), e.ApproxOcc, key)
 		if err != nil {
 			return n, err
 		}
@@ -570,7 +575,7 @@ func (d *DB) Load() ([]Event, error) { return d.load(true) }
 func (d *DB) LoadUser() ([]Event, error) { return d.load(false) }
 
 func (d *DB) load(includeAgents bool) ([]Event, error) {
-	q := `SELECT id, ts, cmd, cwd, exit, duration_ms, host, source, redacted, agent, approx
+	q := `SELECT id, ts, cmd, cwd, exit, duration_ms, host, source, redacted, agent, approx, approx_occ
 		FROM events`
 	if !includeAgents {
 		q += ` WHERE agent = 0`
@@ -585,7 +590,7 @@ func (d *DB) load(includeAgents bool) ([]Event, error) {
 	for rows.Next() {
 		var e Event
 		var red, agent, approx int
-		if err := rows.Scan(&e.ID, &e.TS, &e.Cmd, &e.CWD, &e.Exit, &e.DurationMS, &e.Host, &e.Source, &red, &agent, &approx); err != nil {
+		if err := rows.Scan(&e.ID, &e.TS, &e.Cmd, &e.CWD, &e.Exit, &e.DurationMS, &e.Host, &e.Source, &red, &agent, &approx, &e.ApproxOcc); err != nil {
 			return nil, err
 		}
 		e.Redacted = red == 1
